@@ -1,7 +1,7 @@
 # Codex Profile Manager
 
 **Preview changes across Codex conversations from the macOS menu bar.**  
-[中文说明](#中文说明) · SwiftUI · Local only · Read-only preview v0.1
+[中文说明](#中文说明) · SwiftUI · Local only · Read-only preview v0.1.1
 
 Switching between plans and wondering which old threads still use Fast mode? Filter by project or model, select a group of conversations, and compare a saved preset against each thread’s last known settings.
 

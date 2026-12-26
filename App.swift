@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct Row: Decodable, Identifiable {
-  let id, title, model, effort, speed, note, project, pid: String
+  let id, title, parent, model, effort, speed, note, project, pid: String
   let interactive, archived: Bool
 }
 struct Model: Decodable, Identifiable {
@@ -110,7 +110,7 @@ struct Main: View {
     all.filter { r in
       (scope == 3 || (scope == 2 ? !r.interactive : r.interactive && r.archived == (scope == 1)))
         && (project.isEmpty || project == r.pid) && (model.isEmpty || r.model == model)
-        && (search.isEmpty || r.title.localizedCaseInsensitiveContains(search)
+        && (search.isEmpty || r.parent.localizedCaseInsensitiveContains(search) || r.title.localizedCaseInsensitiveContains(search)
           || r.project.localizedCaseInsensitiveContains(search))
     }
   }
@@ -135,7 +135,12 @@ struct Main: View {
         }
         filters
         Table(rows, selection: $selection) {
-          TableColumn("对话") { r in Text(r.title).lineLimit(1).help(r.title) }
+          TableColumn("线程名称") { r in
+            VStack(alignment:.leading){
+              Text(r.title).lineLimit(1).help(r.title)
+              if !r.parent.isEmpty { Text("↳ "+r.parent).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+          }.width(min:220,ideal:330)
           TableColumn("项目", value: \.project).width(min: 80, ideal: 116)
           TableColumn("模型", value: \.model).width(min: 100, ideal: 154)
           TableColumn("强度", value: \.effort).width(65)
@@ -192,6 +197,18 @@ struct Main: View {
         }.buttonStyle(.plain)
       }
       Divider()
+      Text("项目").foregroundStyle(.secondary)
+      ScrollView {
+        VStack(alignment:.leading,spacing:9){
+          Button("全部项目"){project=""}.buttonStyle(.plain).foregroundColor(project.isEmpty ? .accentColor:.primary)
+          ForEach(Dictionary(grouping:all,by:{$0.pid}).compactMap{$0.value.first}.sorted{$0.project<$1.project}){r in
+            Button{project=r.pid}label:{
+              Label(r.project,systemImage:project==r.pid ? "folder.fill":"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
+            }.buttonStyle(.plain).foregroundColor(project==r.pid ? .accentColor:.primary)
+          }
+        }
+      }.frame(minHeight:105)
+      Divider()
       HStack {
         Text("本地预设").foregroundStyle(.secondary)
         Spacer()
@@ -218,7 +235,7 @@ struct Main: View {
   }
   var filters: some View {
     HStack {
-      TextField("搜索对话或项目", text: $search)
+      TextField("搜索线程或项目", text: $search)
       Picker("", selection: $project) {
         Text("全部项目").tag("")
         ForEach(
