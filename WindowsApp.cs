@@ -61,6 +61,13 @@ public partial class ManagerWindow : Window
     {
         this.demo = demo;
         InitializeComponent();
+        using (var input = Application.GetResourceStream(new Uri("Manager.ico", UriKind.Relative)).Stream)
+        {
+            var icon = new System.Windows.Media.Imaging.IconBitmapDecoder(input,
+                System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            Logo.Source = icon.Frames.OrderByDescending(frame => frame.PixelWidth).First();
+        }
         if (!demo && File.Exists(settingsFile))
         {
             prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllBytes(settingsFile)) ??
@@ -178,11 +185,12 @@ public partial class ManagerWindow : Window
         Refresh.Content = T("刷新", "Refresh");
         Pick.Content = T("选中可改项", "Select eligible");
         Clear.Content = T("清空", "Clear");
-        Search.ToolTip = T("搜索对话或项目", "Search conversations or projects");
+        Search.ToolTip = SearchHint.Text = T("搜索对话或项目", "Search conversations or projects");
         AutomationProperties.SetName(Search, Search.ToolTip.ToString());
         Search.Text = "";
         Save.Content = T("保存预设", "Save preset");
         Delete.Content = T("删除", "Delete");
+        PresetName.ToolTip = T("输入新名称可另存为，使用原名会覆盖同名预设", "A new name saves a copy. Reusing a name replaces that preset.");
         Bind.Content = T("关联当前账号", "Link to account");
         ModelLabel.Text = T("模型", "Model");
         EffortLabel.Text = T("推理强度", "Reasoning effort");
@@ -297,7 +305,12 @@ public partial class ManagerWindow : Window
     }
     void BindProfile()
     {
-        if (scan.Login.Key == "" || Account.Read(Local.Home).Key != scan.Login.Key || !SaveProfile()) return;
+        if (scan.Login.Key == "" || Account.Read(Local.Home).Key != scan.Login.Key)
+        {
+            Notice.Text = T("账号已变化，请刷新后重试。", "Account changed. Refresh and try again.");
+            return;
+        }
+        if (!SaveProfile()) return;
         if (prefs.Rules.GetValueOrDefault(scan.Login.Key) == Draft().Name)
         {
             prefs.Rules.Remove(scan.Login.Key);

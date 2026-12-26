@@ -107,6 +107,18 @@ public partial class ManagerWindow
         Guide.Focus();
     }
 
+    void Capture(FrameworkElement surface, string name)
+    {
+        surface.UpdateLayout();
+        var image = new RenderTargetBitmap((int)surface.ActualWidth, (int)surface.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        image.Render(surface);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        Directory.CreateDirectory("win-test");
+        using var file = File.Create(System.IO.Path.Combine("win-test", name + ".png"));
+        encoder.Save(file);
+    }
+
     // CI exercises the packaged WPF window with synthetic rows and no scanner, credentials or subprocess.
     async Task CheckInterface()
     {
@@ -133,19 +145,10 @@ public partial class ManagerWindow
         if (shown.Count != 5) throw new Exception("Filter");
         Quick.SelectedIndex = 0;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        void Shot(string name)
-        {
-            Surface.UpdateLayout();
-            var image = new RenderTargetBitmap((int)Surface.ActualWidth, (int)Surface.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-            image.Render(Surface);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(image));
-            Directory.CreateDirectory("win-test");
-            using var file = File.Create(System.IO.Path.Combine("win-test", name + ".png"));
-            encoder.Save(file);
-        }
         void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Shot("window");
+        Capture(Surface, "window");
+        Click(Preview);
+        if (!File.Exists(System.IO.Path.Combine("win-test", "preview.png"))) throw new Exception("Missing preview");
         Click(Guide);
         Click(Next);
         Click(Back);
@@ -154,6 +157,12 @@ public partial class ManagerWindow
         if (Tour.IsVisible) throw new Exception("Skip");
         for (int language = 0; language < 2; language++)
         {
+            if (language == 1)
+            {
+                Width = MinWidth;
+                Height = MinHeight;
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            }
             Click(Guide);
             if (language == 1) Click(TourLanguage);
             for (int i = 0; i < Pages().Length; i++)
@@ -163,7 +172,7 @@ public partial class ManagerWindow
                 var panel = Coach.TransformToAncestor(Surface).TransformBounds(new Rect(Coach.RenderSize));
                 if (!Tour.IsVisible || step != i || panel.IntersectsWith(FocusRing.Data.Bounds) ||
                     !(new Rect(Surface.RenderSize)).Contains(panel)) throw new Exception($"Guide layout {i} {panel} {FocusRing.Data.Bounds}");
-                if (i == 0 || i == 5) Shot($"tour-{language}-{i}");
+                if (i == 0 || i == 5) Capture(Surface, $"tour-{language}-{i}");
                 Click(Next);
             }
             if (Tour.IsVisible || !prefs.Seen) throw new Exception("Finish");

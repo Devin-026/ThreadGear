@@ -95,7 +95,7 @@ public partial class ManagerWindow
 
     async void Review()
     {
-        if (busy || demo) return;
+        if (busy) return;
         var (changes, notes) = Plan();
         await Authorize(changes, notes, false);
     }
@@ -121,6 +121,16 @@ public partial class ManagerWindow
         var d = Dialog(undo ? T("恢复预览", "Restore preview") : T("差异预览", "Preview"), header,
             new ListBox { ItemsSource = notes }, controls);
         apply.Click += (_, _) => d.DialogResult = true;
+        if (demo)
+        {
+            d.ContentRendered += (_, _) =>
+            {
+                if (apply.IsEnabled || check.IsEnabled || notes.Count != 4)
+                    throw new Exception("Preview must be read only without a CLI");
+                Capture((FrameworkElement)d.Content, "preview");
+                d.Close();
+            };
+        }
         dialog = true;
         bool accepted;
         try { accepted = d.ShowDialog() == true; }
