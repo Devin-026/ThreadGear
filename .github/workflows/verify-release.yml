@@ -2,21 +2,21 @@ name: Check published downloads
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/verify-release.yml']
+  release:
+    types: [published]
 
 permissions:
   contents: read
 
 jobs:
   downloads:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'v1.2.0'
     runs-on: windows-latest
     timeout-minutes: 8
     env:
-      VERSION: '1.1.0'
-      MAC_SHA256: '01eb85c8086402354a85605d1aba007ff6c1828367299ef2060a0f73211b9c1c'
-      WINDOWS_SHA256: 'e74635375396740d65dff3005e4fa255b77db5d6c7717d7f4e5d2e705607a948'
+      VERSION: '1.2.0'
+      MAC_SHA256: '0d4d449ac1269f86fad8b0638faaeb916675c4fc58505c185786a03064302a45'
+      WINDOWS_SHA256: '2a63a73240a622f9bf3f4cc4c355d32ae8e9f2d5328d618d01db66b3b669d108'
     steps:
       - name: Download public assets and match both pinned checksums
         shell: pwsh
@@ -24,7 +24,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION"
           function Confirm-ReleaseAsset([string] $suffix, [string] $sha) {
-            $name = "Codex-Profile-Manager-$env:VERSION-$suffix"
+            $name = "ThreadGear-$env:VERSION-$suffix"
             Invoke-WebRequest -Uri "$base/$name" -OutFile $name -MaximumRetryCount 2 -RetryIntervalSec 5
             $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
             if ($actual -ne $sha) { throw "Checksum mismatch for $name" }
@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = Get-Item "Codex-Profile-Manager-$env:VERSION-windows-x64.exe"
+          $exe = Get-Item "ThreadGear-$env:VERSION-windows-x64.exe"
           $test = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-test' -PassThru -WorkingDirectory $PWD
           if (!$test.WaitForExit(90000)) {
             $test.Kill()
