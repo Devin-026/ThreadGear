@@ -12,11 +12,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>Manager</string>
 <key>CFBundleName</key><string>Codex Profile Manager</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>100</string>
+<key>CFBundleVersion</key><string>110</string>
 <key>CFBundleIconFile</key><string>Manager.icns</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST

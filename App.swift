@@ -66,6 +66,7 @@ struct Profile: Codable, Identifiable {
   var timer: Timer?
   var candidate = ""
   var lastRetry = Date.distantPast, lastPoll = Date.distantPast
+  @Published var guide: Int?
   @Published var editing = false
   @Published var paused = UserDefaults.standard.bool(forKey: "paused") {
     didSet { UserDefaults.standard.set(paused, forKey: "paused") }
@@ -92,12 +93,14 @@ struct Profile: Codable, Identifiable {
   @Published var english = UserDefaults.standard.string(forKey: "language") == "en" {
     didSet {
       UserDefaults.standard.set(english ? "en" : "zh", forKey: "language")
-      if !editing && !writing {
+      if !writing {
         for i in profiles.indices {
           for (a, b) in [("节省额度", "Economy"), ("均衡", "Balanced"), ("深度推理", "Deep reasoning")]
           where [a, b].contains(profiles[i].name) { profiles[i].name = tr(a, b) }
         }
-        refresh()
+        #if !DEMO
+          if !editing || guide != nil { refresh() }
+        #endif
       }
     }
   }
@@ -172,8 +175,10 @@ struct Manager: App {
         if store.scan == nil { store.refresh() }
       }
     }.defaultSize(width: 1180, height: 760)
-    MenuBarExtra("Codex Profile Manager", systemImage: "slider.horizontal.3") {
+    MenuBarExtra {
       MenuContent(s: store)
+    } label: {
+      Image(nsImage: MenuMark.image).accessibilityLabel("Codex Profile Manager")
     }
   }
 }
@@ -315,7 +320,12 @@ struct Main: View {
                 + tr(" 条记录", " records")
             ).foregroundStyle(.secondary).font(.caption)
           }
-          Button(tr("备份记录", "History")) { history = true }
+          Button(tr("备份记录", "History")) { history = true }.spot(6)
+          Button {
+            s.guide = 0
+          } label: {
+            Image(systemName: "questionmark.circle")
+          }.help(tr("快速上手", "Quick tour")).accessibilityLabel(tr("快速上手", "Quick tour"))
           if s.writing { ProgressView().controlSize(.small) }
           Spacer()
           Menu {
@@ -330,7 +340,8 @@ struct Main: View {
           }.help(tr("隐私模式", "Privacy mode"))
           Text(s.label).lineLimit(1).font(.callout.monospacedDigit())
           Button(tr("账号规则", "Rules")) { editRule = true }.disabled(
-            s.identity.key.isEmpty || s.privacy)
+            s.identity.key.isEmpty || s.privacy
+          ).spot(5)
           Button {
             s.refresh()
           } label: {
@@ -338,22 +349,24 @@ struct Main: View {
           }.disabled(s.busy).help(tr("重新扫描", "Refresh"))
         }
         if !s.notice.isEmpty { Text(s.notice).foregroundStyle(.secondary).textSelection(.enabled) }
-        filters
-        HStack {
-          Picker(tr("筛选", "Filter"), selection: $quick) {
-            ForEach(
-              Array(
-                [
-                  tr("全部", "All"), tr("7 天", "7 days"), tr("30 天", "30 days"), "Fast",
-                  tr("高强度", "High+"), tr("待核实", "Review"), tr("置顶", "Pinned"),
-                  tr("有父级", "Children"),
-                ].enumerated()),
-              id: \.offset
-            ) { i, label in Text(label).tag(i) }
-          }.labelsHidden().pickerStyle(.segmented).disabled(selectedOnly)
-          Toggle(tr("已选 ", "Selected ") + String(chosen.count), isOn: $selectedOnly).toggleStyle(
-            .button)
-        }
+        VStack(spacing: 10) {
+          filters
+          HStack {
+            Picker(tr("筛选", "Filter"), selection: $quick) {
+              ForEach(
+                Array(
+                  [
+                    tr("全部", "All"), tr("7 天", "7 days"), tr("30 天", "30 days"), "Fast",
+                    tr("高强度", "High+"), tr("待核实", "Review"), tr("置顶", "Pinned"),
+                    tr("有父级", "Children"),
+                  ].enumerated()),
+                id: \.offset
+              ) { i, label in Text(label).tag(i) }
+            }.labelsHidden().pickerStyle(.segmented).disabled(selectedOnly)
+            Toggle(tr("已选 ", "Selected ") + String(chosen.count), isOn: $selectedOnly).toggleStyle(
+              .button)
+          }
+        }.spot(1)
         Table(rows) {
           TableColumn(tr("选", "Pick")) { r in checkbox([r]) }.width(31)
           TableColumn(tr("锁", "Lock")) { r in
@@ -389,6 +402,8 @@ struct Main: View {
             ).help(
               r.note)
           }.width(74)
+        }.overlay(alignment: .leading) {
+          Color.clear.frame(width: 112).spot(2).allowsHitTesting(false)
         }.overlay {
           if s.busy {
             ProgressView(tr("正在读取本地记录…", "Reading local data…"))
@@ -397,14 +412,32 @@ struct Main: View {
           }
         }
         Divider()
-        editor
+        editor.spot(3)
       }.padding(20)
     }.frame(minWidth: 1080, minHeight: 680)
       .tint(Color(red: 0.03, green: 0.45, blue: 0.43))
-      .disabled(s.writing)
-      .onChange(of: preview || editRule || history) { _, v in s.editing = v }
+      .disabled(s.writing || s.guide != nil)
+      .allowsHitTesting(s.guide == nil)
+      .accessibilityHidden(s.guide != nil)
+      .overlayPreferenceValue(TourTarget.self) { targets in
+        if let n = s.guide {
+          GeometryReader { proxy in
+            let area = targets[n].map { proxy[$0] } ?? CGRect(x: 10, y: 10, width: 1, height: 1)
+            TourPanel(index: $s.guide, store: s, area: area, size: proxy.size)
+          }
+        }
+      }
+      .onChange(of: preview || editRule || history || s.guide != nil, initial: true) { _, v in
+        s.editing = v
+      }
+      .onDisappear {
+        s.guide = nil
+        s.editing = false
+      }
       .onChange(of: s.english) { _, _ in
-        if let p = s.profiles.first(where: { $0.id == draft.id }) { draft = p }
+        if let p = s.profiles.first(where: { $0.id == draft.id }),
+          ["节省额度", "Economy", "均衡", "Balanced", "深度推理", "Deep reasoning"].contains(draft.name)
+        { draft.name = p.name }
       }
       .onChange(of: s.privacy) { _, _ in search = "" }
       .onChange(of: s.identity.key) { _, _ in
@@ -414,6 +447,9 @@ struct Main: View {
       .sheet(isPresented: $history) { History(s: s) }
       .onAppear {
         if let p = s.profiles.first { draft = p }
+        #if !DEMO
+          if !UserDefaults.standard.bool(forKey: "guideSeen1") && s.shortcut == nil { s.guide = 0 }
+        #endif
         #if DEMO
           expanded = ["atlas"]
           selection = ["a1", "a2", "d1", "b2", "c2"]
@@ -449,7 +485,10 @@ struct Main: View {
     for r in all { counts[r.interactive ? (r.archived ? 1 : 0) : 2] += 1 }
     let totals = counts
     return VStack(alignment: .leading, spacing: 12) {
-      Label("Profile Manager", systemImage: "slider.horizontal.3").font(.headline)
+      HStack(spacing: 8) {
+        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 31, height: 31)
+        Text("Profile Manager").font(.headline)
+      }
       Text(tr("对话范围", "Threads")).foregroundStyle(.secondary).padding(.top)
       ForEach(0..<4, id: \.self) { i in
         Button {
@@ -473,7 +512,7 @@ struct Main: View {
       }
       Divider()
       Text(tr("项目", "Project")).foregroundStyle(.secondary)
-      tree
+      tree.spot(0)
       Divider()
       HStack {
         Text(tr("本地预设", "Presets")).foregroundStyle(.secondary)
@@ -557,7 +596,8 @@ struct Main: View {
         Toggle(tr("按账号规则", "Use rules"), isOn: $useRule).disabled(s.identity.key.isEmpty)
         Button(tr("预览 \(chosen.count) 条", "Preview \(chosen.count)")) { preview = true }
           .buttonStyle(.borderedProminent).disabled(
-            chosen.isEmpty)
+            chosen.isEmpty
+          ).spot(4)
       }
       HStack {
         Picker(tr("模型", "Model"), selection: $draft.model) {

@@ -98,6 +98,7 @@ struct MenuContent: View {
     }.disabled(s.writing || s.editing || s.busy || s.scan == nil)
     Toggle(tr("暂停自动同步", "Pause auto-sync"), isOn: $s.paused)
     Divider()
+    Button(tr("快速上手", "Quick tour")) { launch("guide") }.disabled(s.editing || s.writing)
     Button(tr("打开管理窗口", "Open manager")) { launch() }
     Button(tr("重新扫描", "Refresh")) { s.refresh() }.disabled(s.busy || s.writing || s.editing)
     Options(s: s).disabled(s.editing || s.writing)
@@ -108,6 +109,10 @@ extension Main {
   func consume() {
     guard let cmd = s.shortcut else { return }
     s.shortcut = nil
+    if cmd.action == "guide" {
+      s.guide = 0
+      return
+    }
     useRule = false
     armed = false
     onlySnapshot = false
@@ -129,4 +134,30 @@ extension Main {
     selectedOnly = true
     if !list.isEmpty { preview = true } else { s.notice = tr("没有匹配的对话", "No matching threads") }
   }
+}
+
+// A monochrome template keeps the orbit and switch legible in a 16 pt menu bar.
+@MainActor enum MenuMark {
+  static let image: NSImage = {
+    let icon = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+      NSColor.black.set()
+      let ring = NSBezierPath()
+      ring.appendArc(withCenter: NSPoint(x: 8.5, y: 9), radius: 7.25, startAngle: 30, endAngle: 330)
+      ring.lineWidth = 2
+      ring.lineCapStyle = .round
+      ring.stroke()
+      let core = NSBezierPath()
+      core.move(to: NSPoint(x: 5, y: 9))
+      core.line(to: NSPoint(x: 8.5, y: 12.5))
+      core.line(to: NSPoint(x: 12, y: 9))
+      core.line(to: NSPoint(x: 8.5, y: 5.5))
+      core.close()
+      core.fill()
+      NSBezierPath(roundedRect: NSRect(x: 10, y: 8, width: 7.5, height: 2), xRadius: 1, yRadius: 1).fill()
+      return true
+    }
+    icon.isTemplate = true
+    icon.accessibilityDescription = "Codex Profile Manager"
+    return icon
+  }()
 }

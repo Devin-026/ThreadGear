@@ -1,3 +1,5 @@
+<img src="Logo.png" width="90" alt="Codex Profile Manager">
+
 # Codex Profile Manager
 
 **Manage model, reasoning effort and Fast mode across your Codex threads from the macOS menu bar.**
@@ -11,7 +13,7 @@ Switching accounts? Keep your original thread settings, apply a lighter preset o
 ## Five minutes to a first preview
 
 1. Open the disk image and drag **Codex Profile Manager** to Applications. The release is locally signed and **not Apple-notarized**. macOS may block opening it. You can also [build from source](#build-and-test).
-2. Open the sliders icon in the menu bar. In **Settings**, toggle **English** if needed. Select a project, or filter by Fast, activity or reasoning effort. Selections carry across projects.
+2. Open the orbit icon in the menu bar. The guided tour highlights each part of the window. Use **?** or **Quick tour** to replay it. In **Settings**, toggle **English** if needed. Select a project, or filter by Fast, activity or reasoning effort. Selections carry across projects.
 3. Choose a preset. Set any field to **Keep current** to leave it alone. The Economy preset lowers effort and requests Normal speed. Choose a lighter model yourself if your account offers one. Usage savings vary.
 4. Select **Preview**. Check the number eligible for changes. A lock excludes a conversation even if selected. To test a write, start with a disposable thread. Check **Allow this batch** and then **Back up and apply**.
 5. Open **History** to review individual results or restore a batch. A changed value, an unknown tier, an unavailable model or a busy writer can prevent a change. Verify the next turn in Codex before enabling automation.
@@ -20,6 +22,13 @@ Switching accounts? Keep your original thread settings, apply a lighter preset o
 <summary>See a Fast-mode preview with a protected conversation</summary>
 
 ![A simulated account, five selected threads, four proposed changes and one protected thread](walkthrough.gif)
+
+</details>
+
+<details>
+<summary>See the guided tour in the app</summary>
+
+![The tour highlights the Preview button and explains when writes can occur](tour.png)
 
 </details>
 
@@ -61,7 +70,7 @@ open "Codex Profile Manager.app"
 
 ## 中文指南
 
-在菜单栏统一管理 Codex 对话的模型、推理强度和 Fast。首次启动只读，可在齿轮菜单切换中英文和隐私模式。安装包面向 Apple 芯片 Mac，采用本地签名，尚未经过 Apple 公证。若系统阻止运行，可按上方步骤从源码构建。
+在菜单栏统一管理 Codex 对话的模型、推理强度和 Fast。首次启动只读，按七步引导了解各操作区。可随时跳过，点击窗口问号或菜单栏轨道图标中的「快速上手」可重看。齿轮菜单可切换中英文和隐私模式。安装包面向 Apple 芯片 Mac，采用本地签名，尚未经过 Apple 公证。若系统阻止运行，可按上方步骤从源码构建。
 
 1. **先看预览。** 选择项目、勾选对话，或按最近 7 天、30 天、Fast、高强度筛选。跨项目保留选择。双击线程名称可请求 Codex 打开。重要对话先点锁。
 2. **保存原账号配置。** 在原账号打开「账号规则」，设置别名，勾选优先恢复逐线程配置并保存。首次保存会记录可核实的配置。自动同步需单独授权。

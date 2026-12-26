@@ -33,3 +33,8 @@
 - Add native scanner checks and synthetic screenshots. Limit automatic busy retries.
 
 - Group filtered rows once for the project tree and build the app in optimized mode.
+
+## 1.1.0
+
+- Add a seven-step macOS spotlight tour with English and Chinese, keyboard navigation, skip and replay.
+- Replace the application, sidebar and menu bar icons with an orbital switch. Use the same source artwork for Windows.

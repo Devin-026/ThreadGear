@@ -8,6 +8,7 @@
       let app = NSApplication.shared
       app.setActivationPolicy(.accessory)
       UserDefaults.standard.set("en", forKey: "language")
+      app.applicationIconImage = NSImage(contentsOfFile: "Logo.png")
       let s = Store()
       s.profiles = [
         Profile(name: "Economy", effort: "low", speed: "Normal"),
@@ -48,6 +49,12 @@
         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
       w.title = "Codex Profile Manager · Demo"
       w.appearance = NSAppearance(named: .aqua)
+      let tour = CommandLine.arguments.contains("--tour")
+      if tour {
+        if CommandLine.arguments.contains("--zh") { s.english = false }
+        s.guide = 0
+        w.setContentSize(NSSize(width: 1080, height: 680))
+      }
       let view = NSHostingView(rootView: Main(s: s))
       w.contentView = view
       w.center()
@@ -71,6 +78,21 @@
       }
       let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+        if tour {
+          @MainActor func page(_ step: Int) {
+            guard s.guide == step, s.editing, !s.writing else { exit(3) }
+            let path = ".build/tour-" + (s.english ? "en" : "zh") + String(step) + ".png"
+            let dest = CGImageDestinationCreateWithURL(
+              url.appendingPathComponent(path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+            CGImageDestinationAddImage(dest, capture(view), nil)
+            precondition(CGImageDestinationFinalize(dest))
+            if step + 1 == TourStep.guide.count { exit(0) }
+            s.guide = step + 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { page(step + 1) }
+          }
+          page(0)
+          return
+        }
         let first = capture(view)
         let dest = CGImageDestinationCreateWithURL(
           url.appendingPathComponent("preview.png") as CFURL, UTType.png.identifier as CFString, 1,
