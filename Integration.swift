@@ -69,6 +69,18 @@
     let aborted = try broken.execute([first, second])
     guard aborted.changes.map({ $0.state }) == ["reverted", "planned"], try db.metadata(one) == meta
     else { throw Failure("Fault rollback failed") }
+    let defaults = try runner.execute(
+      [], defaults: Profile(name: "new", model: target.model, effort: "high", speed: "Fast"))
+    guard defaults.applied == 1 else { throw Failure("Global default update: " + defaults.summary) }
+    let newServer = try Service(dir)
+    let newStart = try newServer.call("thread/start", ["ephemeral": true, "cwd": dir.path])
+    guard Values(newStart) == target else { throw Failure("New thread defaults mismatch") }
+    newServer.close()
+    let restored = try runner.execute(defaults.undo)
+    guard restored.applied == 1,
+      try String(contentsOf: dir.appendingPathComponent("config.toml"), encoding: .utf8) == config
+    else { throw Failure("Defaults restore mismatch") }
+    print("PASS: global version check, new thread defaults, full TOML restore")
     print("PASS: compensated after simulated interruption")
     print("PASS: real Codex, busy, update, stale selection, rollback, WAL, history prefix")
   }

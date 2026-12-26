@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension Store {
-  func run(_ changes: [Change]) {
-    guard !busy, !writing, !changes.isEmpty else { return }
+  func run(_ changes: [Change], defaults: Profile? = nil) {
+    guard !busy, !writing, !changes.isEmpty || defaults != nil else { return }
     let allowed = changes.filter { !rules.locked.contains($0.id) }
     guard allowed.count == changes.count else {
       notice = "锁定状态已变化"
@@ -12,7 +12,9 @@ extension Store {
     writing = true
     Task {
       do {
-        let batch = try await Task.detached { try client.execute(allowed) }.value
+        let batch = try await Task.detached { try client.execute(allowed, defaults: defaults) }
+          .value
+        sync.completed(batch)
         notice = batch.summary
       } catch { notice = error.localizedDescription }
       writing = false

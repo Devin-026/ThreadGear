@@ -1,11 +1,11 @@
 # Codex Profile Manager
 
 **Preview changes across Codex conversations from the macOS menu bar.**  
-[中文说明](#中文说明) · SwiftUI · Local only · Preview and apply · v0.4.0
+[中文说明](#中文说明) · SwiftUI · Local only · Preview and apply · v0.5.0
 
 Switching between plans and wondering which old threads still use Fast mode? Filter by project or model, select a group of conversations, and compare a saved preset against each thread’s last known settings.
 
-> Start in read-only mode. Bind an account via 账号规则. Explicitly authorize each batch in the preview. Locked, archived and busy threads are excluded. The interface is in Chinese.
+> Start in read-only mode. Bind an account via 账号规则. Authorize a batch in the preview or explicitly opt into account automation. Locked, archived and busy threads are excluded. The interface is in Chinese.
 
 ### Example · a lower-usage preset
 
@@ -60,3 +60,9 @@ Independent community project. Unaffiliated with OpenAI.
 Requires the local experimental Codex app-server with schema migration 64 and a matching ChatGPT login. Use a disposable test thread first. The app takes a WAL-aware backup of the state database and records reversible settings under ~/Library/Application Support/Codex Profile Manager/History. Keep this private. It contains sensitive data. No full-database replacement is performed. Check individual results in History. This is a sequence of guarded API calls with compensating updates, without an atomic transaction across threads. Busy threads, conflicts, schema changes and missing capabilities can prevent updates. Interrupted batches may require manual review.
 
 Run `bash test.sh` for unit tests or `bash test.sh --integration` to exercise an installed compatible Codex with synthetic local threads and outbound networking blocked.
+
+## Account switching
+
+Bind your original account first. In 账号规则 select restore, enable automation and save while the original settings are still available. Then bind a lower-usage preset on the other account. Each account opts in separately. Snapshot tracking happens while the app runs. Newly observed conversations use the relevant project rule or the account default. Unknown settings remain untouched. A busy item can be retried after 15 minutes if its original values still match. Pause automation from the menu bar.
+
+「同步全局默认值」需要单独勾选。它会通过 Codex 配置接口更改共享 config.toml 中已有的三个默认值，可能影响其他客户端。未绑定账号不触发操作，也不会自动撤销共享默认值。仅同步对话时，新对话需要先产生可核对的设置记录。切换账号前请先为原账号建立快照。账号识别和在线额度取决于本机客户端与登录方式。

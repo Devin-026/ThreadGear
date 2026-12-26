@@ -20,6 +20,35 @@
       rules.remove(other.id)
       precondition(rules.profile("a", "p", [preset])?.id == preset.id)
       print("PASS: account isolation and overrides")
+      var pro = a
+      pro = Row(
+        id: "x", title: "A", parent: "", model: "m", effort: "high", speed: "Fast", note: "",
+        project: "P", pid: "p", interactive: true, archived: false, pinned: false, updated: 100)
+      let plus = Row(
+        id: "x", title: "A", parent: "", model: "m", effort: "low", speed: "Normal", note: "",
+        project: "P", pid: "p", interactive: true, archived: false, pinned: false, updated: 100)
+      var state = SyncState()
+      state.enabled = ["old", "new"]
+      rules.accounts["old"] = BindingRule(fallback: preset.id, restore: true)
+      rules.accounts["new"] = BindingRule(fallback: preset.id)
+      state.observe([pro], key: "old", locked: [])
+      let toPlus = state.plan(
+        [pro], key: "new", rules: rules, profiles: [preset], models: [m], retry: false)
+      precondition(toPlus.count == 1 && toPlus[0].after == Values(plus))
+      let toPro = state.plan(
+        [plus], key: "old", rules: rules, profiles: [preset], models: [m], retry: false)
+      precondition(toPro.count == 1 && toPro[0].after == Values(pro))
+      state.observe([plus], key: "old", locked: [])
+      precondition(state.saved["old"]?["x"] == Values(pro))
+      rules.locked.insert("x")
+      precondition(
+        state.plan([pro], key: "new", rules: rules, profiles: [preset], models: [m], retry: true)
+          .isEmpty)
+      precondition(
+        state.plan(
+          [pro], key: "unbound", rules: rules, profiles: [preset], models: [m], retry: true
+        ).isEmpty)
+      print("PASS: switch, restore, snapshot protection, locks and unknown accounts")
       print("PASS: filters, dates and preview")
       if CommandLine.arguments.contains("--integration") {
         do { try integration() } catch {

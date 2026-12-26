@@ -45,8 +45,9 @@ struct Engine {
   private func invariant(_ m: [String: String]) -> [String: String] {
     m.filter { !["model", "reasoning_effort"].contains($0.key) }
   }
-  func execute(_ requested: [Change]) throws -> Batch {
-    guard !requested.isEmpty, !account.key.isEmpty,
+  func execute(_ input: [Change], defaults: Profile? = nil) throws -> Batch {
+    var requested = input
+    guard !requested.isEmpty || defaults != nil, !account.key.isEmpty,
       Set(requested.map { $0.id }).count == requested.count
     else { throw Failure("Invalid selection") }
     let db = try Database(dir)
@@ -71,8 +72,35 @@ struct Engine {
     do {
       try server.verify(account, dir: dir)
       let models = try server.capabilities()
+      if let defaults {
+        let (v, _) = try server.defaults()
+        let after = v.applying(defaults)
+        if v != after {
+          let global = Change(id: defaultID, before: v, after: after)
+          requested.append(global)
+          batch.changes.append(global)
+          try batch.save(folder)
+        }
+      }
       for i in requested.indices {
         let c = requested[i]
+        if c.id == defaultID {
+          guard c.before.allowed(models), c.after.allowed(models),
+            try server.settings(c.id) == c.before
+          else {
+            batch.changes[i].state = "conflict"
+            continue
+          }
+          try server.verify(account, dir: dir)
+          batch.changes[i].state = "sent"
+          try batch.save(folder)
+          sent.append(i)
+          try server.apply(c)
+          guard try server.settings(c.id) == c.after else {
+            throw Failure("Default verification failed")
+          }
+          continue
+        }
         guard UUID(uuidString: c.id) != nil, c.before != c.after, c.before.allowed(models),
           c.after.allowed(models),
           let m = try db.metadata(c.id), m["archived"] == "0",
@@ -98,9 +126,7 @@ struct Engine {
         batch.changes[i].state = "sent"
         try batch.save(folder)
         sent.append(i)
-        var args: Object = c.after.changes(from: c.before)
-        args["threadId"] = c.id
-        _ = try server.call("thread/settings/update", args)
+        try server.apply(c)
         guard try server.settings(c.id) == c.after else {
           throw Failure("Live verification failed")
         }
@@ -115,6 +141,11 @@ struct Engine {
         try reader.verify(account, dir: dir)
         for i in sent {
           let c = requested[i]
+          if c.id == defaultID {
+            guard try reader.settings(c.id) == c.after else { throw Failure("Default mismatch") }
+            batch.changes[i].state = "verified"
+            continue
+          }
           guard try reader.settings(c.id) == c.after, let m = try db.metadata(c.id),
             m["model"] == c.after.model, m["reasoning_effort"] == c.after.effort,
             invariant(m) == original[c.id]
@@ -136,13 +167,15 @@ struct Engine {
           let live = try rollback.settings(c.id)
           if live != c.before {
             guard live == c.after else { continue }
-            var args: Object = c.before.changes(from: c.after)
-            args["threadId"] = c.id
-            _ = try rollback.call("thread/settings/update", args)
+            try rollback.apply(c.reverse)
           }
           rollback.close()
           let check = try Service(dir)
           defer { check.close() }
+          if c.id == defaultID, try check.settings(c.id) == c.before {
+            batch.changes[i].state = "reverted"
+            continue
+          }
           if try check.settings(c.id) == c.before, let m = try db.metadata(c.id),
             invariant(m) == original[c.id]
           {

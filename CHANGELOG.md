@@ -17,3 +17,7 @@
 ## 0.4.0
 
 - Add explicit per-batch authorization, SQLite online backup, capability checks, guarded updates, verification after reopening and conditional rollback. Include an offline integration test.
+
+## 0.5.0
+
+- Add per-account opt-in switching, snapshot restoration, guarded retries and versioned global defaults for new threads.

@@ -11,9 +11,9 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Codex Profile Manager</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-swiftc -parse-as-library App.swift Rules.swift Database.swift Service.swift Engine.swift Actions.swift -o "$app/Contents/MacOS/Manager"
+swiftc -parse-as-library App.swift Rules.swift Database.swift Service.swift Engine.swift Actions.swift Sync.swift -o "$app/Contents/MacOS/Manager"
 codesign --force --sign - "$app"

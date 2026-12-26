@@ -109,6 +109,7 @@ final class Service {
     }
   }
   func settings(_ id: String) throws -> Values {
+    if id == defaultID { return try defaults().0 }
     let r = try call("thread/resume", ["threadId": id, "excludeTurns": true])
     guard let t = r["thread"] as? Object, t["id"] as? String == id,
       (t["status"] as? Object)?["type"] as? String == "idle", let v = Values(r)

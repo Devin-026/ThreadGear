@@ -64,7 +64,9 @@ extension Store {
     if identity.key.isEmpty { return "账号待核实" }
     return (current.alias.isEmpty ? "本地账号" : current.alias) + " · " + identity.key.prefix(6)
   }
-  func resolve(_ r: Row) -> Profile? { rules.profile(identity.key, r.pid, profiles) }
+  func resolve(_ r: Row) -> Profile? {
+    sync.profile(r, key: identity.key, rules: rules, profiles: profiles)
+  }
   func lock(_ row: Row) {
     if !rules.locked.insert(row.id).inserted { rules.locked.remove(row.id) }
   }
@@ -75,6 +77,9 @@ struct RuleEditor: View {
   @State var rule: BindingRule
   let account: String
   let projects: [Row]
+  @State var automatic: Bool
+  @State var global: Bool
+  @State var confirmAuto = false
   func choose(_ label: String, _ selection: Binding<UUID?>, inherit: Bool = false) -> some View {
     Picker(label, selection: selection) {
       Text(inherit ? "跟随账号" : "不应用").tag(nil as UUID?)
@@ -89,6 +94,8 @@ struct RuleEditor: View {
       TextField("账号别名，例如日常 Plus", text: $rule.alias)
       choose("默认预设", $rule.fallback)
       Toggle("优先恢复此账号保存的逐线程配置", isOn: $rule.restore)
+      Toggle("允许本账号换号及新对话自动写入", isOn: $automatic)
+      Toggle("同步全局默认值（影响之后的新对话）", isOn: $global).disabled(!automatic)
       Text("项目规则优先于默认预设。锁定的对话不参与批量修改。").foregroundStyle(.secondary)
       List(projects.filter { $0.pid != "-" }) { r in
         choose(
@@ -99,10 +106,26 @@ struct RuleEditor: View {
         Button("取消") { dismiss() }
         Spacer()
         Button("保存到本机") {
-          s.rules.accounts[account] = rule
-          dismiss()
+          if automatic {
+            confirmAuto = true
+          } else {
+            s.bind(rule, key: account, automatic: false, global: false)
+            dismiss()
+          }
         }.disabled(account.isEmpty || account != s.identity.key).keyboardShortcut(.defaultAction)
       }
-    }.padding(22).frame(width: 560, height: 540)
+    }.padding(22).frame(width: 560, height: 620)
+      .alert("授权自动写入？", isPresented: $confirmAuto) {
+        Button("取消", role: .cancel) {}
+        Button("保存并启用") {
+          s.bind(rule, key: account, automatic: true, global: global)
+          dismiss()
+        }
+      } message: {
+        Text(
+          global
+            ? "将按规则更改未锁定对话，并写入共享 config.toml 默认值。切换到未绑定账号时不自动撤销全局值。"
+            : "将按规则更改未锁定的未归档对话，并在账号切换后自动同步。")
+      }
   }
 }

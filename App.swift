@@ -68,6 +68,20 @@ struct Profile: Codable, Identifiable {
   }
 }
 @MainActor final class Store: ObservableObject {
+  var timer: Timer?
+  var candidate = ""
+  var lastRetry = Date.distantPast, lastPoll = Date.distantPast
+  @Published var editing = false
+  @Published var paused = UserDefaults.standard.bool(forKey: "paused") {
+    didSet { UserDefaults.standard.set(paused, forKey: "paused") }
+  }
+  @Published var sync =
+    (UserDefaults.standard.data(forKey: "syncState").flatMap {
+      try? JSONDecoder().decode(SyncState.self, from: $0)
+    }) ?? SyncState()
+  {
+    didSet { UserDefaults.standard.set(try? JSONEncoder().encode(sync), forKey: "syncState") }
+  }
   @Published var scan: Scan?
   @Published var identity = Identity()
   @Published var rules =
@@ -89,14 +103,22 @@ struct Profile: Codable, Identifiable {
       Profile(name: "深度推理", effort: "high"),
     ]
   func save() { UserDefaults.standard.set(try? JSONEncoder().encode(profiles), forKey: "profiles") }
-  func refresh() {
+  func refresh(automatic: Bool = false) {
     guard !busy, !writing else { return }
-    identity = Identity.read()
+    let next = Identity.read()
+    if !identity.key.isEmpty && identity.key != next.key {
+      sync.last = ""
+      sync.waiting = [:]
+    }
+    identity = next
     busy = true
     error = ""
-    scan = nil
+    if !automatic { scan = nil }
     Task {
-      defer { busy = false }
+      defer {
+        busy = false
+        if automatic, error.isEmpty, let data = scan { synchronize(data) }
+      }
       do { scan = try await Task.detached { try Scan.read() }.value } catch {
         self.error = "扫描失败，请检查 Node 24、Codex 目录和数据库版本。"
       }
@@ -111,11 +133,15 @@ struct Manager: App {
   @Environment(\.openWindow) var open
   var body: some Scene {
     Window("Codex Profile Manager", id: "main") {
-      Main(s: store).onAppear { if store.scan == nil { store.refresh() } }
+      Main(s: store).onAppear {
+        store.watch()
+        if store.scan == nil { store.refresh() }
+      }
     }.defaultSize(width: 1160, height: 720)
     MenuBarExtra("Codex Profile Manager", systemImage: "slider.horizontal.3") {
       Text(store.label)
       Text(store.identity.plan.isEmpty ? "套餐待核实" : store.identity.plan)
+      Toggle("暂停自动同步", isOn: $store.paused)
       Button("打开管理窗口") {
         open(id: "main")
         NSApp.activate(ignoringOtherApps: true)
@@ -293,12 +319,20 @@ struct Main: View {
       }.padding(20)
     }.frame(minWidth: 1080, minHeight: 680)
       .disabled(s.writing)
+      .onChange(of: preview || editRule || history) { _, v in s.editing = v }
+      .onChange(of: s.identity.key) { _, _ in
+        selection = []
+        armed = false
+      }
       .sheet(isPresented: $history) { History(s: s) }
       .onAppear { if let p = s.profiles.first { draft = p } }
       .onChange(of: s.busy) { _, busy in if !busy { selection.formIntersection(all.map(\.id)) } }
       .onChange(of: quick) { _, q in if q == 7 { scope = 3 } }
       .sheet(isPresented: $editRule) {
-        RuleEditor(s: s, rule: s.current, account: s.identity.key, projects: projects)
+        RuleEditor(
+          s: s, rule: s.current, account: s.identity.key, projects: projects,
+          automatic: s.sync.enabled.contains(s.identity.key),
+          global: s.sync.global.contains(s.identity.key))
       }
       .sheet(isPresented: $preview) { previewView }
       .confirmationDialog("删除本地预设？", isPresented: $confirm) {
