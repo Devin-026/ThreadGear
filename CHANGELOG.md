@@ -1,5 +1,12 @@
 # ThreadGear changes
 
+## 1.3.0
+
+- Back up the state database once before the first eligible change each day. Verify the snapshot before reusing it across batches, account switches and undo.
+- Keep seven local calendar days of daily snapshots. Preserve older operation logs, legacy backups and unrelated files.
+- Show the eligible count on Apply. Click once in Preview to confirm, then undo verified settings from the result or History. Skip changed, busy and locked threads.
+- Test WAL snapshots, checksum failures, retention across nine dates, undo and account separation on both platforms.
+
 ## 1.2.0
 
 - Codex Profile Manager is now **ThreadGear** on macOS and Windows. The project is now [Devin-026/ThreadGear](https://github.com/Devin-026/ThreadGear).
