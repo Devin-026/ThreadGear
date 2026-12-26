@@ -1,0 +1,52 @@
+name: Check published downloads
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-release.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  downloads:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      VERSION: '1.1.0'
+      MAC_SHA256: '01eb85c8086402354a85605d1aba007ff6c1828367299ef2060a0f73211b9c1c'
+      WINDOWS_SHA256: 'e74635375396740d65dff3005e4fa255b77db5d6c7717d7f4e5d2e705607a948'
+    steps:
+      - name: Download public assets and match both pinned checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION"
+          function Confirm-ReleaseAsset([string] $suffix, [string] $sha) {
+            $name = "Codex-Profile-Manager-$env:VERSION-$suffix"
+            Invoke-WebRequest -Uri "$base/$name" -OutFile $name -MaximumRetryCount 2 -RetryIntervalSec 5
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash
+            if ($actual -ne $sha) { throw "Checksum mismatch for $name" }
+            Write-Output "PASS $name $actual"
+          }
+          Confirm-ReleaseAsset 'arm64.dmg' $env:MAC_SHA256
+          Confirm-ReleaseAsset 'windows-x64.exe' $env:WINDOWS_SHA256
+      - name: Start the downloaded EXE and test both languages using synthetic conversations
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-Item "Codex-Profile-Manager-$env:VERSION-windows-x64.exe"
+          $test = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-test' -PassThru -WorkingDirectory $PWD
+          if (!$test.WaitForExit(90000)) {
+            $test.Kill()
+            throw 'UI test timed out'
+          }
+          if ($test.ExitCode -ne 0) {
+            if (Test-Path 'ui-error.txt') { Get-Content 'ui-error.txt' }
+            throw "UI test failed with exit code $($test.ExitCode)"
+          }
+          foreach ($image in @('window','preview','tour-0-0','tour-0-5','tour-1-0','tour-1-5')) {
+            if (!(Test-Path "win-test/$image.png")) { throw "Missing $image" }
+          }
+          Write-Output 'PASS published EXE, preview, filters, locks and English and Chinese tours'
