@@ -1,0 +1,294 @@
+import SwiftUI
+
+struct Row: Decodable, Identifiable {
+  let id, title, model, effort, speed, note, project, pid: String
+  let interactive, archived: Bool
+}
+struct Model: Decodable, Identifiable {
+  let id: String
+  let levels: [String]
+  let fast: Bool
+}
+struct Scan: Decodable {
+  let items: [Row], account, plan: String, models: [Model]
+  static func read() throws -> Scan {
+    let p = Process()
+    let out = Pipe()
+    guard
+      let node = ["/opt/homebrew/bin/node", "/usr/local/bin/node"].first(
+        where: FileManager.default.isExecutableFile(atPath:))
+    else { throw CocoaError(.fileNoSuchFile) }
+    p.executableURL = URL(fileURLWithPath: node)
+    p.arguments = ["--no-warnings", Bundle.main.path(forResource: "scan", ofType: "cjs")!]
+    p.environment = ["HOME": NSHomeDirectory()]
+    p.standardOutput = out
+    p.standardError = FileHandle.nullDevice
+    try p.run()
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0 else { throw CocoaError(.fileReadUnknown) }
+    return try JSONDecoder().decode(Scan.self, from: data)
+  }
+}
+struct Profile: Codable, Identifiable {
+  var id = UUID()
+  var name: String
+  var model = ""
+  var effort = ""
+  var speed = ""
+  func diff(_ r: Row, _ models: [Model]) -> String {
+    if !r.interactive { return "跳过后台记录" }
+    if !r.note.isEmpty { return "待核实 · " + r.note }
+    let target = model.isEmpty ? r.model : model
+    guard let m = models.first(where: { $0.id == target }) else { return "模型未在缓存中" }
+    if !m.levels.contains(effort.isEmpty ? r.effort : effort) { return "强度不兼容" }
+    if (speed.isEmpty ? r.speed : speed) == "Fast" && !m.fast { return "未确认支持 Fast" }
+    let changes = [(r.model, model), (r.effort, effort), (r.speed, speed)].filter {
+      !$0.1.isEmpty && $0.0 != $0.1
+    }.map { $0.0 + " → " + $0.1 }
+    return changes.isEmpty ? "保持原样" : changes.joined(separator: " · ")
+  }
+}
+@MainActor final class Store: ObservableObject {
+  @Published var scan: Scan?
+  @Published var busy = false
+  @Published var error = ""
+  @Published var profiles =
+    (UserDefaults.standard.data(forKey: "profiles").flatMap {
+      try? JSONDecoder().decode([Profile].self, from: $0)
+    }) ?? [
+      Profile(name: "节省额度", effort: "low", speed: "Normal"), Profile(name: "均衡", effort: "medium"),
+      Profile(name: "深度推理", effort: "high"),
+    ]
+  func save() { UserDefaults.standard.set(try? JSONEncoder().encode(profiles), forKey: "profiles") }
+  func refresh() {
+    guard !busy else { return }
+    busy = true
+    error = ""
+    scan = nil
+    Task {
+      defer { busy = false }
+      do { scan = try await Task.detached { try Scan.read() }.value } catch {
+        self.error = "扫描失败，请检查 Node 24、Codex 目录和数据库版本。"
+      }
+    }
+  }
+}
+@main struct Manager: App {
+  @StateObject var store = Store()
+  @Environment(\.openWindow) var open
+  var body: some Scene {
+    Window("Codex Profile Manager", id: "main") {
+      Main(s: store).onAppear { if store.scan == nil { store.refresh() } }
+    }.defaultSize(width: 1160, height: 720)
+    MenuBarExtra("Codex Profile Manager", systemImage: "slider.horizontal.3") {
+      Text(store.scan?.account ?? "Codex Profile Manager")
+      Text(store.scan?.plan ?? "只读预览")
+      Button("打开管理窗口") {
+        open(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+      }
+      Button("重新扫描") { store.refresh() }.disabled(store.busy)
+      Divider()
+      Button("退出管理器") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+  }
+}
+struct Main: View {
+  @ObservedObject var s: Store
+  @State var scope = 0
+  @State var project = ""
+  @State var search = ""
+  @State var model = ""
+  @State var draft = Profile(name: "节省额度", effort: "low", speed: "Normal")
+  @State var selection = Set<String>()
+  @State var preview = false
+  @State var confirm = false
+  var all: [Row] { s.scan?.items ?? [] }
+  var models: [Model] { s.scan?.models ?? [] }
+  var rows: [Row] {
+    all.filter { r in
+      (scope == 3 || (scope == 2 ? !r.interactive : r.interactive && r.archived == (scope == 1)))
+        && (project.isEmpty || project == r.pid) && (model.isEmpty || r.model == model)
+        && (search.isEmpty || r.title.localizedCaseInsensitiveContains(search)
+          || r.project.localizedCaseInsensitiveContains(search))
+    }
+  }
+  var chosen: [Row] { rows.filter { selection.contains($0.id) } }
+  var body: some View {
+    HStack(spacing: 0) {
+      sidebar.frame(width: 215).background(.quaternary.opacity(0.35))
+      Divider()
+      VStack(alignment: .leading, spacing: 14) {
+        HStack {
+          Text("对话配置").font(.title2.bold())
+          Text("只读").foregroundStyle(.teal)
+          Spacer()
+          Text(s.scan?.account ?? "").font(.callout.monospacedDigit())
+          Text(s.scan?.plan ?? "").foregroundStyle(.secondary)
+          Button {
+            selection = []
+            s.refresh()
+          } label: {
+            Image(systemName: "arrow.clockwise")
+          }.disabled(s.busy).help("重新扫描")
+        }
+        filters
+        Table(rows, selection: $selection) {
+          TableColumn("对话") { r in Text(r.title).lineLimit(1).help(r.title) }
+          TableColumn("项目", value: \.project).width(min: 80, ideal: 116)
+          TableColumn("模型", value: \.model).width(min: 100, ideal: 154)
+          TableColumn("强度", value: \.effort).width(65)
+          TableColumn("速度") { r in
+            Text(r.speed).foregroundStyle(r.speed == "Fast" ? Color.orange : Color.secondary).help(
+              r.note)
+          }.width(65)
+        }.overlay {
+          if s.busy {
+            ProgressView("正在读取本地记录…")
+          } else if rows.isEmpty {
+            Text(s.error.isEmpty ? "没有匹配的对话" : s.error)
+          }
+        }
+        editor
+      }.padding(20)
+    }.frame(minWidth: 1010, minHeight: 620)
+      .onAppear { if let p = s.profiles.first { draft = p } }
+      .onChange(of: rows.map(\.id)) { _, ids in selection.formIntersection(ids) }
+      .sheet(isPresented: $preview) { previewView }
+      .confirmationDialog("删除本地预设？", isPresented: $confirm) {
+        Button("删除", role: .destructive) {
+          s.profiles.removeAll { $0.id == draft.id }
+          s.save()
+          draft = s.profiles.first ?? Profile(name: "新预设")
+        }
+      }
+  }
+  var sidebar: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label("Profile Manager", systemImage: "slider.horizontal.3").font(.headline)
+      Text("对话范围").foregroundStyle(.secondary).padding(.top)
+      ForEach(0..<4, id: \.self) { i in
+        Button {
+          scope = i
+          selection = []
+        } label: {
+          HStack {
+            Text(["未归档", "已归档", "其他记录", "全部记录"][i])
+            Spacer()
+            Text(
+              String(
+                [
+                  all.filter { $0.interactive && !$0.archived }.count,
+                  all.filter { $0.interactive && $0.archived }.count,
+                  all.filter { !$0.interactive }.count, all.count,
+                ][i])
+            ).monospacedDigit()
+          }
+          .padding(7).background(
+            scope == i ? Color.accentColor.opacity(0.16) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 7)
+          ).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+      }
+      Divider()
+      HStack {
+        Text("本地预设").foregroundStyle(.secondary)
+        Spacer()
+        Button {
+          draft = Profile(name: "新预设")
+        } label: {
+          Image(systemName: "plus")
+        }.help("新建预设")
+      }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          ForEach(s.profiles) { p in
+            Button {
+              draft = p
+            } label: {
+              Label(p.name, systemImage: p.id == draft.id ? "checkmark.circle.fill" : "circle")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.plain)
+          }
+        }
+      }
+      Text("模型与强度来自本地数据库。速度取自最近同 ID 设置记录，可能与运行状态不同。").font(.caption).foregroundStyle(.secondary)
+    }.padding(16)
+  }
+  var filters: some View {
+    HStack {
+      TextField("搜索对话或项目", text: $search)
+      Picker("", selection: $project) {
+        Text("全部项目").tag("")
+        ForEach(
+          Dictionary(grouping: all, by: { $0.pid }).compactMap { $0.value.first }.sorted {
+            $0.project < $1.project
+          }
+        ) { r in Text(r.project).tag(r.pid) }
+      }.labelsHidden().frame(width: 155)
+      Picker("", selection: $model) {
+        Text("全部模型").tag("")
+        ForEach(Dictionary(grouping: all, by: { $0.model }).sorted { $0.key < $1.key }, id: \.key) {
+          k, v in Text(k + " (\(v.count))").tag(k)
+        }
+      }.labelsHidden().frame(width: 180)
+      Button("全选 \(rows.count)") { selection = Set(rows.map(\.id)) }
+      Button("清空") { selection = [] }
+    }
+  }
+  var editor: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        TextField("预设名称", text: $draft.name).frame(width: 170)
+        Button("保存预设") {
+          if let i = s.profiles.firstIndex(where: { $0.id == draft.id }) {
+            s.profiles[i] = draft
+          } else {
+            s.profiles.append(draft)
+          }
+          s.save()
+        }.disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        Button("删除") { confirm = true }.disabled(!s.profiles.contains { $0.id == draft.id })
+        Spacer()
+        Button("预览 \(chosen.count) 条") { preview = true }.buttonStyle(.borderedProminent).disabled(
+          chosen.isEmpty)
+      }
+      HStack {
+        Picker("模型", selection: $draft.model) {
+          Text("保持原有").tag("")
+          ForEach(models) { Text($0.id).tag($0.id) }
+        }
+        Picker("强度", selection: $draft.effort) {
+          Text("保持原有").tag("")
+          ForEach(
+            Array(Set(models.flatMap(\.levels) + ["low", "medium", "high"])).sorted(), id: \.self
+          ) { Text($0).tag($0) }
+        }
+        Picker("速度", selection: $draft.speed) {
+          Text("保持原有").tag("")
+          Text("Normal").tag("Normal")
+          Text("Fast").tag("Fast")
+        }
+      }
+      Text("模型来自本机缓存。保存仅影响管理器，切换预设会放弃未保存的编辑。").font(.caption).foregroundStyle(.secondary)
+    }
+  }
+  var previewView: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text(draft.name + " · 差异预览").font(.title2.bold())
+      Text("仅比较记录，未验证账号权限或运行状态。不会写入 Codex。")
+      List(chosen) { r in
+        VStack(alignment: .leading) {
+          Text(r.title).lineLimit(1)
+          Text(draft.diff(r, models)).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+      }
+      HStack {
+        Text("已选 \(chosen.count) 条")
+        Spacer()
+        Button("完成") { preview = false }.keyboardShortcut(.defaultAction)
+      }
+    }.padding(20).frame(width: 680, height: 500)
+  }
+}
