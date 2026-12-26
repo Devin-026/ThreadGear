@@ -1,12 +1,18 @@
-<img src="Logo.png" width="90" alt="Codex Profile Manager">
+<p align="center">
+  <img src="ThreadGear.jpg" width="730" alt="ThreadGear for Codex · One switch. Every thread.">
+</p>
 
-# Codex Profile Manager
+# ThreadGear for Codex
 
-**Switch model, reasoning effort and Fast mode across Codex conversations. Preview every change before applying a batch.**
+**换个账号，选中的对话一起换挡。** 为 Pro 和 Plus 分别保存预设，批量切换模型、推理强度和速度。
 
-[Windows x64 EXE](https://github.com/Devin-026/codex-profile-manager/releases/download/v1.1.0/Codex-Profile-Manager-1.1.0-windows-x64.exe) · [Apple silicon DMG](https://github.com/Devin-026/codex-profile-manager/releases/download/v1.1.0/Codex-Profile-Manager-1.1.0-arm64.dmg) · [All releases](https://github.com/Devin-026/codex-profile-manager/releases/latest)
+Switching between Pro and Plus? Give each login its own preset and adjust the model, reasoning effort or Fast mode across selected conversations. Review what will change and lock the threads you want to keep.
 
-[中文指南](#中文指南) · [Changes](CHANGELOG.md) · [Feedback](https://github.com/Devin-026/codex-profile-manager/issues)
+[Windows x64 EXE](https://github.com/Devin-026/ThreadGear/releases/download/v1.2.0/ThreadGear-1.2.0-windows-x64.exe) · [Apple silicon DMG](https://github.com/Devin-026/ThreadGear/releases/download/v1.2.0/ThreadGear-1.2.0-arm64.dmg) · [All releases](https://github.com/Devin-026/ThreadGear/releases)
+
+[中文指南](#中文指南) · [Changes](CHANGELOG.md) · [Feedback](https://github.com/Devin-026/ThreadGear/issues)
+
+**Upgrading from Codex Profile Manager?** Quit the old utility before opening ThreadGear. You can leave Codex running. Keep the original `Codex Profile Manager` data directory to retain presets, account rules, locks and backup history. If both data directories exist, ThreadGear uses the new one. The paths below are for new installations.
 
 Start with **Quick tour** in either language. It highlights seven areas in the actual window. Go back, skip or replay at any time. The tour never edits a conversation.
 
@@ -20,9 +26,9 @@ Both downloads are community builds. Windows is unsigned. The Mac build uses a l
 ## Windows quick start
 
 1. Run the **x64 EXE** on Windows 11 x64. The .NET runtime is bundled. The app scans the Windows user’s `%USERPROFILE%\.codex` or `CODEX_HOME`. WSL-only data and remote accounts are outside this preview.
-2. Choose a project. Filter by **Fast**, then use **Select eligible**. Only want Normal speed? Leave model and effort on **Keep current**. Open **Preview** to check what would change. This works without starting a CLI.
-3. To write, use **Select codex.exe** and choose a trusted official Codex CLI executable on this computer. The manager starts it only after you authorize the batch. The selection lasts for this launch. A Desktop launcher, a PowerShell shim or an arbitrary EXE is unsuitable. If no compatible CLI is available, keep using preview.
-4. Start with one disposable conversation. Check **Allow this batch** and select **Back up and apply**. Open **History** to review each result or preview a restore. History and local preferences are under `%LOCALAPPDATA%\Codex Profile Manager`. Protect this folder.
+2. Choose a project. Filter by **Fast**, then use **Select eligible**. To turn off Fast, set **Speed** to **Normal** and leave model and effort on **Keep current**. Open **Preview** to check what would change. This works without starting a CLI.
+3. To write, use **Select codex.exe** and choose a trusted official Codex CLI executable on this computer. ThreadGear starts it only after you authorize the batch. The selection lasts for this launch. A Desktop launcher, a PowerShell shim or an arbitrary EXE is unsuitable. If no compatible CLI is available, keep using preview.
+4. Start with one disposable conversation. Check **Allow this batch** and select **Back up and apply**. Open **History** to review each result or preview a restore. History and local preferences are under `%LOCALAPPDATA%\ThreadGear`. Protect this folder.
 5. Use **Link to account** to auto-select a saved preset when this login returns. Link the same preset again to unlink. Windows always asks before applying. For lower effort and Normal speed, select **Economy**. Choose the lighter model from the available list yourself.
 
 The Windows build requires the same schema, local login metadata and experimental CLI methods as the Mac version for writes. It has been tested on a Windows runner with synthetic data. The .NET engine also passed a separate temporary-home CLI test on macOS. Real Windows Desktop account switching and live writes remain unverified.
@@ -33,7 +39,7 @@ The Windows build requires the same schema, local login metadata and experimenta
 
 ![Project tree, filters, locked threads and preset controls with synthetic data](preview.png)
 
-1. Open the disk image and drag **Codex Profile Manager** to Applications. The release is locally signed and **not Apple-notarized**. macOS may block opening it. You can also [build from source](#build-and-test).
+1. Open the disk image and drag **ThreadGear** to Applications. The release is locally signed and **not Apple-notarized**. macOS may block opening it. You can also [build from source](#build-and-test).
 2. Open the orbit icon in the menu bar. The guided tour highlights each part of the window. Use **?** or **Quick tour** to replay it. In **Settings**, toggle **English** if needed. Select a project, or filter by Fast, activity or reasoning effort. Selections carry across projects.
 3. Choose a preset. Set any field to **Keep current** to leave it alone. The Economy preset lowers effort and requests Normal speed. Choose a lighter model yourself if your account offers one. Usage savings vary.
 4. Select **Preview**. Check the number eligible for changes. A lock excludes a conversation even if selected. To test a write, start with a disposable thread. Check **Allow this batch** and then **Back up and apply**.
@@ -70,8 +76,8 @@ Switch logins in your usual client. Leave this utility running to observe change
 - The packaged Mac build targets Apple silicon on macOS 14+. Tested on macOS 27.2.1 with the CLI bundled in ChatGPT for Mac, version 0.180.0-alpha.5.1. Other builds may differ. The experimental API can change. Writes require a compatible Codex installation, a matching ChatGPT login and schema migration 64.
 - Scanning uses read-only SQLite, local project assignments, model metadata and streamed JSONL/Zstandard settings events in the local Codex home. Recorded speed can differ from a running turn. Archived and background conversations are for inspection only. A thread held by Desktop may stay unavailable until the client releases it. The utility never force-quits Desktop.
 - The utility reads local login metadata to derive a hashed account key. It does not store tokens. The Mac version stores rules, locks and snapshots in local preferences. Authorized changes run through the installed Codex app-server, which may use its own network connections. Quota checks use the official account API. Daily GitHub release checks and periodic quota refresh are opt-in.
-- Each write batch backs up the state database through SQLite’s online backup API and verifies its integrity. On macOS, logs and backups live in `~/Library/Application Support/Codex Profile Manager/History`. **These files can contain sensitive data.** Protect this directory. No automatic retention cleanup is performed.
-- The manager verifies changes after reopening the service. Failed writes trigger conditional compensating updates. There is no atomic transaction across conversations. Review interrupted or uncertain entries. History restores settings and never replaces your live database. Keep your own full backup.
+- Each write batch backs up the state database through SQLite’s online backup API and verifies its integrity. On macOS, logs and backups live in `~/Library/Application Support/ThreadGear/History`. **These files can contain sensitive data.** Protect this directory. No automatic retention cleanup is performed.
+- ThreadGear verifies changes after reopening the service. Failed writes trigger conditional compensating updates. There is no atomic transaction across conversations. Review interrupted or uncertain entries. History restores settings and never replaces your live database. Keep your own full backup.
 - Privacy mode masks names in the main UI. Never publish session files, databases, login files or raw diagnostic logs. No usage savings or immediate refresh in an already-open desktop thread are guaranteed.
 
 ## Build and test
@@ -87,10 +93,10 @@ Windows uses [Microsoft.Data.Sqlite](https://www.nuget.org/packages/Microsoft.Da
 Install Xcode with macOS SDK and Command Line Tools. The initial build downloads Zstandard 1.5.7 from its upstream release tag, checks the archive hash and links it statically. No Node.js runtime or package manager is required. The Zstandard BSD notice ships in the app bundle.
 
 ```sh
-git clone https://github.com/Devin-026/codex-profile-manager.git
-cd codex-profile-manager
+git clone https://github.com/Devin-026/ThreadGear.git
+cd ThreadGear
 bash build.sh
-open "Codex Profile Manager.app"
+open "ThreadGear.app"
 ```
 
 - `bash test.sh` checks filtering, account separation, snapshot rules, quota windows and previews.
@@ -99,7 +105,11 @@ open "Codex Profile Manager.app"
 
 ## 中文指南
 
-[下载 Windows x64 便携版](https://github.com/Devin-026/codex-profile-manager/releases/download/v1.1.0/Codex-Profile-Manager-1.1.0-windows-x64.exe) · [下载 Apple 芯片 Mac 版](https://github.com/Devin-026/codex-profile-manager/releases/download/v1.1.0/Codex-Profile-Manager-1.1.0-arm64.dmg)
+**ThreadGear 让你在切换 Pro 和 Plus 时批量调整对话配置。** 模型、推理强度和速度可以分别设置。只想换模型时，强度和速度都选「保持原有」。先预览差异，重要对话可以单独锁定。
+
+[下载 Windows x64 便携版](https://github.com/Devin-026/ThreadGear/releases/download/v1.2.0/ThreadGear-1.2.0-windows-x64.exe) · [下载 Apple 芯片 Mac 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.2.0/ThreadGear-1.2.0-arm64.dmg)
+
+**从 Codex Profile Manager 升级**时，请先退出旧版管理器，再打开 ThreadGear。无需退出 Codex。请保留原有的 `Codex Profile Manager` 数据目录，以便沿用预设、账号关联、锁定记录及备份。如果新旧数据目录都存在，软件会优先使用新目录。下文列出全新安装的路径。
 
 两个版本首次打开都会高亮七个操作区。可前进、返回、跳过，点「快速上手」重看。第一次建议用一条测试对话熟悉预览和恢复。
 
@@ -109,8 +119,8 @@ open "Codex Profile Manager.app"
 
 1. 选项目，按 Fast 筛选，点击「选中可改项」。只换模型时，将强度和速度设为「保持原有」。想关 Fast 就只改速度为 Normal。点「预览」不会启动 CLI。
 2. 换到 Plus 后可选 Economy，再按账号可用范围选轻量模型。点「关联当前账号」，以后切回来会自动选中预设。再次关联同一预设可解除。Windows 暂不自动写入，不改共享默认值。
-3. 写入前点左下角「选择 codex.exe」，选择可信的官方 Codex CLI 程序。不要选择桌面应用启动器或来源不明的同名程序。每次打开管理器需要重新选择。找不到兼容的 CLI 时请仅使用预览。
-4. 核对差异，勾选「本次允许写入」后点「备份并应用」。在「备份记录」逐条核实结果，可预览恢复。备份目录为 `%LOCALAPPDATA%\Codex Profile Manager\History`，含敏感数据，请妥善保管。
+3. 写入前点左下角「选择 codex.exe」，选择可信的官方 Codex CLI 程序。不要选择桌面应用启动器或来源不明的同名程序。每次打开 ThreadGear 需要重新选择。找不到兼容的 CLI 时请仅使用预览。
+4. 核对差异，勾选「本次允许写入」后点「备份并应用」。在「备份记录」逐条核实结果，可预览恢复。备份目录为 `%LOCALAPPDATA%\ThreadGear\History`，含敏感数据，请妥善保管。
 5. Windows 自动测试覆盖合成数据和打包程序的操作引导。尚未使用真实 Windows Desktop 账号验证写入和换号。账号不明、架构不符、接口不兼容或对话忙碌时，写入会被阻止或跳过。
 
 ![Windows 引导高亮项目区域](windows-tour.png)

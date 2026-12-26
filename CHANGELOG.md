@@ -1,38 +1,11 @@
-# Changes
+# ThreadGear changes
 
-## 0.1.1
+## 1.2.0
 
-- Display sidebar names and parent threads without exposing opening messages.
-- Match projects by assignment, parent and directory. Retain standalone status.
-- Find Node in the Homebrew and official installer locations.
-
-## 0.2.0
-
-- Expand projects, select across filters, view pins and open threads in Codex. Filter by recent activity, speed, effort, missing records or parent. Background jobs stay view-only.
-
-## 0.3.0
-
-- Bind saved presets to a local account fingerprint and override by project. Protect individual conversations with a persistent lock. Rules affect previews only.
-
-## 0.4.0
-
-- Add explicit per-batch authorization, SQLite online backup, capability checks, guarded updates, verification after reopening and conditional rollback. Include an offline integration test.
-
-## 0.5.0
-
-- Add per-account opt-in switching, snapshot restoration, guarded retries and versioned global defaults for new threads.
-
-## 0.6.0
-
-- Add menu bar actions, snapshot and retry previews plus opt-in rate-limit checks. Show only returned usage windows.
-
-## 1.0.0
-
-- Replace the external Node helper with Swift, SQLite and a bounded streaming Zstandard reader.
-- Add English and Chinese controls, privacy mode, release checks and an Apple silicon disk image.
-- Add native scanner checks and synthetic screenshots. Limit automatic busy retries.
-
-- Group filtered rows once for the project tree and build the app in optimized mode.
+- Codex Profile Manager is now **ThreadGear** on macOS and Windows. The project is now [Devin-026/ThreadGear](https://github.com/Devin-026/ThreadGear).
+- Use the new name in the window, menus, downloads, update links, screenshots and guided tour examples. The orbital switch remains the app icon.
+- Keep the macOS preferences domain and use existing data directories on upgrade. New installations use a ThreadGear directory.
+- Add checks for loading previous settings, locks and history. Verify the public downloads and run the packaged Windows UI test.
 
 ## 1.1.0
 
@@ -40,3 +13,36 @@
 - Replace the application, sidebar and menu bar icons with an orbital switch. Use the same source artwork for Windows.
 - Introduce the Windows x64 portable preview with manual batch updates through the official CLI, local preset linking, locks, history, backups and restore.
 - Test the shipped Windows executable with synthetic data, both languages and the minimum window size. Add offline .NET engine tests for compressed sessions, busy writers, stale data, WAL and rollback.
+
+## 1.0.0
+
+- Replace the external Node helper with Swift, SQLite and a bounded streaming Zstandard reader.
+- Add English and Chinese controls, privacy mode, release checks and an Apple silicon disk image.
+- Add native scanner checks and synthetic screenshots. Limit automatic busy retries.
+- Group filtered rows once for the project tree and build the app in optimized mode.
+
+## 0.6.0
+
+- Add menu bar actions, snapshot and retry previews plus opt-in rate-limit checks. Show only returned usage windows.
+
+## 0.5.0
+
+- Add per-account opt-in switching, snapshot restoration, guarded retries and versioned global defaults for new threads.
+
+## 0.4.0
+
+- Add explicit per-batch authorization, SQLite online backup, capability checks, guarded updates, verification after reopening and conditional rollback. Include an offline integration test.
+
+## 0.3.0
+
+- Bind saved presets to a local account fingerprint and override by project. Protect individual conversations with a persistent lock. Rules affect previews only.
+
+## 0.2.0
+
+- Expand projects, select across filters, view pins and open threads in Codex. Filter by recent activity, speed, effort, missing records or parent. Background jobs stay view-only.
+
+## 0.1.1
+
+- Display sidebar names and parent threads without exposing opening messages.
+- Match projects by assignment, parent and directory. Retain standalone status.
+- Find Node in the Homebrew and official installer locations.
