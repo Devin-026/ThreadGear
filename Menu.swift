@@ -23,7 +23,8 @@ struct Allowance: Identifiable {
   }
 }
 struct Shortcut: Identifiable {
-  var id = UUID(); var action: String, preset: Profile?
+  var id = UUID()
+  var action: String, preset: Profile?
 }
 extension Store {
   func quota() {
@@ -40,7 +41,9 @@ extension Store {
           let data = try client.call("account/rateLimits/read")
           let values = Allowance.parse(data)
           guard !values.isEmpty else { throw Failure("Quota unavailable") }
-          return (values, (data["rateLimits"] as? Object)?["planType"] as? String ?? "")
+          return (
+            values, (data["rateLimits"] as? Object)?["planType"] as? String ?? client.reportedPlan
+          )
         }.value
         guard Identity.read().key == id.key, identity.key == id.key else { return }
         windows = result.0
@@ -49,7 +52,7 @@ extension Store {
       } catch {
         windows = []
         quotaPlan = ""
-        quotaNote = "额度不可用"
+        quotaNote = tr("额度不可用", "Quota unavailable")
       }
       lastQuota = Date()
     }
@@ -65,29 +68,40 @@ struct MenuContent: View {
   }
   var body: some View {
     Text(s.label)
-    Text(!s.quotaPlan.isEmpty ? s.quotaPlan : s.identity.plan.isEmpty ? "套餐待核实" : s.identity.plan)
-    if !s.windows.isEmpty { Text("剩余额度 · " + s.quotaNote) }
+    if s.writing {
+      Text(tr("正在核对批次…", "Verifying batch…"))
+    } else if !s.notice.isEmpty {
+      Text(s.notice)
+    }
+    Text(
+      !s.quotaPlan.isEmpty
+        ? s.quotaPlan : s.identity.plan.isEmpty ? tr("套餐待核实", "Unknown plan") : s.identity.plan)
+    if !s.windows.isEmpty { Text(tr("剩余额度 · ", "Remaining · ") + s.quotaNote) }
     ForEach(s.windows) { q in Text(q.label) }
     if s.windows.isEmpty && !s.quotaNote.isEmpty { Text(s.quotaNote) }
-    Button(s.checking ? "查询中…" : "查询 Codex 额度") { s.quota() }.disabled(
+    Button(s.checking ? tr("查询中…", "Checking…") : tr("查询 Codex 额度", "Check Codex quota")) {
+      s.quota()
+    }.disabled(
       s.identity.key.isEmpty || s.busy || s.checking || s.writing)
-    Toggle("每 15 分钟查询额度", isOn: $s.monitor)
+    Toggle(tr("每 15 分钟查询额度", "Refresh quota every 15 minutes"), isOn: $s.monitor)
     Divider()
     Group {
-      Menu("预览预设") {
-        ForEach(s.profiles) { p in Button(p.name) { launch("preset", p) } }
+      Menu(tr("预览预设", "Preview a preset")) {
+        ForEach(s.profiles) { p in Button(s.presetName(p)) { launch("preset", p) } }
       }
-      Button("预览关闭所有 Fast") { launch("normal") }
-      Button("恢复账号快照…") { launch("snapshot") }.disabled(
+      Button(tr("预览关闭所有 Fast", "Preview disabling Fast")) { launch("normal") }
+      Button(tr("恢复账号快照…", "Restore account snapshot…")) { launch("snapshot") }.disabled(
         s.sync.saved[s.identity.key]?.isEmpty != false)
-      Button("待同步 · " + String(s.sync.waiting.count)) { launch("pending") }.disabled(
-        s.sync.waiting.isEmpty)
+      Button(tr("待同步 · ", "Pending · ") + String(s.sync.waiting.count)) { launch("pending") }
+        .disabled(
+          s.sync.waiting.isEmpty)
     }.disabled(s.writing || s.editing || s.busy || s.scan == nil)
-    Toggle("暂停自动同步", isOn: $s.paused)
+    Toggle(tr("暂停自动同步", "Pause auto-sync"), isOn: $s.paused)
     Divider()
-    Button("打开管理窗口") { launch() }
-    Button("重新扫描") { s.refresh() }.disabled(s.busy || s.writing || s.editing)
-    Button("退出管理器") { NSApp.terminate(nil) }.keyboardShortcut("q").disabled(s.writing)
+    Button(tr("打开管理窗口", "Open manager")) { launch() }
+    Button(tr("重新扫描", "Refresh")) { s.refresh() }.disabled(s.busy || s.writing || s.editing)
+    Options(s: s).disabled(s.editing || s.writing)
+    Button(tr("退出管理器", "Quit")) { NSApp.terminate(nil) }.keyboardShortcut("q").disabled(s.writing)
   }
 }
 extension Main {
@@ -101,7 +115,7 @@ extension Main {
     switch cmd.action {
     case "preset": if let p = cmd.preset { draft = p }
     case "normal":
-      draft = Profile(name: "关闭 Fast", speed: "Normal")
+      draft = Profile(name: tr("关闭 Fast", "Disable Fast"), speed: "Normal")
       list = list.filter { $0.speed == "Fast" }
     case "pending":
       list = list.filter { s.sync.waiting[$0.id] != nil }
@@ -113,6 +127,6 @@ extension Main {
     }
     selection = Set(list.map(\.id))
     selectedOnly = true
-    if !list.isEmpty { preview = true } else { s.notice = "没有匹配的对话" }
+    if !list.isEmpty { preview = true } else { s.notice = tr("没有匹配的对话", "No matching threads") }
   }
 }

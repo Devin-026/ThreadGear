@@ -59,6 +59,10 @@ struct Engine {
     guard lock >= 0 else { throw Failure("History unavailable") }
     defer { close(lock) }
     guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure("Another batch is active") }
+    let free = try fm.attributesOfFileSystem(forPath: root.path)[.systemFreeSize] as? NSNumber
+    guard (free?.int64Value ?? 0) > 512 * 1024 * 1024 else {
+      throw Failure("Insufficient space for backup")
+    }
     var batch = Batch(key: account.key, changes: requested)
     let folder = root.appendingPathComponent(batch.id)
     try fm.createDirectory(
@@ -72,8 +76,7 @@ struct Engine {
     do {
       try server.verify(account, dir: dir)
       let models = try server.capabilities()
-      if let defaults {
-        let (v, _) = try server.defaults()
+      if let defaults, let (v, _) = try? server.defaults() {
         let after = v.applying(defaults)
         if v != after {
           let global = Change(id: defaultID, before: v, after: after)
@@ -81,6 +84,8 @@ struct Engine {
           batch.changes.append(global)
           try batch.save(folder)
         }
+      } else if defaults != nil {
+        throw Failure("Global defaults unavailable. Disable global sync and retry.")
       }
       for i in requested.indices {
         let c = requested[i]
@@ -140,6 +145,7 @@ struct Engine {
         defer { reader.close() }
         try reader.verify(account, dir: dir)
         for i in sent {
+          try reader.verify(account, dir: dir)
           let c = requested[i]
           if c.id == defaultID {
             guard try reader.settings(c.id) == c.after else { throw Failure("Default mismatch") }

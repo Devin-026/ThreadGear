@@ -25,3 +25,9 @@
 ## 0.6.0
 
 - Add menu bar actions, snapshot and retry previews plus opt-in rate-limit checks. Show only returned usage windows.
+
+## 1.0.0
+
+- Replace the external Node helper with Swift, SQLite and a bounded streaming Zstandard reader.
+- Add English and Chinese controls, privacy mode, release checks and an Apple silicon disk image.
+- Add native scanner checks and synthetic screenshots. Limit automatic busy retries.

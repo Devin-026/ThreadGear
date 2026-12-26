@@ -96,6 +96,7 @@ final class Service {
     }
     throw Failure("Timeout: " + name)
   }
+  private(set) var reportedPlan = ""
   func verify(_ id: Identity, dir: URL) throws {
     #if TEST
       if dir != home && id.key == "fixture" { return }
@@ -104,6 +105,7 @@ final class Service {
       throw Failure("Account changed or unknown")
     }
     let r = try call("account/read", ["refreshToken": false])
+    reportedPlan = (r["account"] as? Object)?["planType"] as? String ?? ""
     guard let user = r["userId"] as? String, digest(Data(user.utf8)) == id.subject else {
       throw Failure("Account mismatch")
     }

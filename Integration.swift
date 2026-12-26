@@ -48,6 +48,10 @@
     }
     let file = URL(fileURLWithPath: path)
     let bytes = try Data(contentsOf: file)
+    let native = try Scan.read(dir)
+    guard native.items.first(where: { $0.id == one })?.speed == "Normal" else {
+      throw Failure("Native settings read failed")
+    }
     let busy = try runner.execute([first])
     print("occupied", busy.summary, busy.changes[0].state, meta["source"] ?? "")
     guard busy.changes[0].state == "busy" else { throw Failure("Busy test failed") }
@@ -55,6 +59,11 @@
     let result = try runner.execute([first, second])
     print("apply", result.summary, result.changes.map { $0.state })
     guard result.applied == 2 else { throw Failure("Application failed") }
+    let updated = try Scan.read(dir)
+    guard updated.items.first(where: { $0.id == one })?.speed == "Fast" else {
+      throw Failure("Native post-write read failed")
+    }
+    print("PASS: native scanner")
     let conflict = try runner.execute([first])
     precondition(conflict.applied == 0)
     let back = try runner.execute(result.undo)

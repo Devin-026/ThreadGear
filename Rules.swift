@@ -61,8 +61,10 @@ struct Rules: Codable {
 extension Store {
   var current: BindingRule { rules.accounts[identity.key] ?? BindingRule() }
   var label: String {
-    if identity.key.isEmpty { return "账号待核实" }
-    return (current.alias.isEmpty ? "本地账号" : current.alias) + " · " + identity.key.prefix(6)
+    if privacy { return "••••" }
+    if identity.key.isEmpty { return tr("账号待核实", "Account unknown") }
+    return (current.alias.isEmpty ? tr("本地账号", "Local account") : current.alias) + " · "
+      + identity.key.prefix(6)
   }
   func resolve(_ r: Row) -> Profile? {
     sync.profile(r, key: identity.key, rules: rules, profiles: profiles)
@@ -82,30 +84,41 @@ struct RuleEditor: View {
   @State var confirmAuto = false
   func choose(_ label: String, _ selection: Binding<UUID?>, inherit: Bool = false) -> some View {
     Picker(label, selection: selection) {
-      Text(inherit ? "跟随账号" : "不应用").tag(nil as UUID?)
+      Text(inherit ? tr("跟随账号", "Use account rule") : tr("不应用", "No preset")).tag(nil as UUID?)
       ForEach(s.profiles) { p in Text(p.name).tag(Optional(p.id)) }
     }
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
-      Text("账号与项目规则").font(.title2.bold())
+      Text(tr("账号与项目规则", "Account and project rules")).font(.title2.bold())
       Text(
-        "本机标识 " + account.prefix(8) + " · " + (s.identity.plan.isEmpty ? "套餐待核实" : s.identity.plan))
-      TextField("账号别名，例如日常 Plus", text: $rule.alias)
-      choose("默认预设", $rule.fallback)
-      Toggle("优先恢复此账号保存的逐线程配置", isOn: $rule.restore)
-      Toggle("允许本账号换号及新对话自动写入", isOn: $automatic)
-      Toggle("同步全局默认值（影响之后的新对话）", isOn: $global).disabled(!automatic)
-      Text("项目规则优先于默认预设。锁定的对话不参与批量修改。").foregroundStyle(.secondary)
+        tr("本机标识 ", "Local ID ") + account.prefix(8) + " · "
+          + (!s.quotaPlan.isEmpty
+            ? s.quotaPlan : s.identity.plan.isEmpty ? tr("套餐待核实", "Unknown plan") : s.identity.plan)
+      )
+      TextField(tr("账号别名，例如日常 Plus", "Account label, e.g. Personal Plus"), text: $rule.alias)
+      choose(tr("默认预设", "Default preset"), $rule.fallback)
+      Toggle(
+        tr("优先恢复此账号保存的逐线程配置", "Prefer this account’s saved thread settings"), isOn: $rule.restore)
+      Toggle(
+        tr("允许本账号换号及新对话自动写入", "Apply automatically on login changes and new threads"),
+        isOn: $automatic)
+      Toggle(tr("同步全局默认值（影响之后的新对话）", "Also update global defaults for new threads"), isOn: $global)
+        .disabled(!automatic)
+      Text(
+        tr(
+          "项目规则优先于默认预设。锁定的对话不参与批量修改。",
+          "Project rules override the default. Locked threads are skipped.")
+      ).foregroundStyle(.secondary)
       List(projects.filter { $0.pid != "-" }) { r in
         choose(
           r.project, Binding(get: { rule.projects[r.pid] }, set: { rule.projects[r.pid] = $0 }),
           inherit: true)
       }
       HStack {
-        Button("取消") { dismiss() }
+        Button(tr("取消", "Cancel")) { dismiss() }
         Spacer()
-        Button("保存到本机") {
+        Button(tr("保存到本机", "Save locally")) {
           if automatic {
             confirmAuto = true
           } else {
@@ -115,17 +128,22 @@ struct RuleEditor: View {
         }.disabled(account.isEmpty || account != s.identity.key).keyboardShortcut(.defaultAction)
       }
     }.padding(22).frame(width: 560, height: 620)
-      .alert("授权自动写入？", isPresented: $confirmAuto) {
-        Button("取消", role: .cancel) {}
-        Button("保存并启用") {
+      .alert(tr("授权自动写入？", "Allow automatic changes?"), isPresented: $confirmAuto) {
+        Button(tr("取消", "Cancel"), role: .cancel) {}
+        Button(tr("保存并启用", "Save and enable")) {
           s.bind(rule, key: account, automatic: true, global: global)
           dismiss()
         }
       } message: {
         Text(
           global
-            ? "将按规则更改未锁定对话，并写入共享 config.toml 默认值。切换到未绑定账号时不自动撤销全局值。"
-            : "将按规则更改未锁定的未归档对话，并在账号切换后自动同步。")
+            ? tr(
+              "将按规则更改未锁定对话，并写入共享 config.toml 默认值。切换到未绑定账号时不自动撤销全局值。",
+              "Updates unlocked threads and shared config.toml defaults. Unbound accounts inherit these defaults."
+            )
+            : tr(
+              "将按规则更改未锁定的未归档对话，并在账号切换后自动同步。",
+              "Update eligible unlocked conversations now and after account switches."))
       }
   }
 }

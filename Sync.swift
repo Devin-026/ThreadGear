@@ -40,6 +40,7 @@ struct SyncState: Codable {
   var saved = [String: [String: Values]]()
   var last = "", known = Set<String>(), waiting = [String: Change]()
   var protectedIDs = Set<String>()
+  var attempts: [String: Int]?
   mutating func observe(_ rows: [Row], key: String, locked: Set<String>) {
     guard !key.isEmpty else { return }
     var values = saved[key] ?? [:]
@@ -52,7 +53,7 @@ struct SyncState: Codable {
   func profile(_ r: Row, key: String, rules: Rules, profiles: [Profile]) -> Profile? {
     if rules.accounts[key]?.restore == true, let v = saved[key]?[r.id] {
       return Profile(
-        name: "快照", model: v.model, effort: v.effort,
+        name: tr("快照", "Snapshot"), model: v.model, effort: v.effort,
         speed: v.tier == "priority" ? "Fast" : "Normal")
     }
     return rules.profile(key, r.pid, profiles)
@@ -66,6 +67,7 @@ struct SyncState: Codable {
       known = []
       waiting = [:]
       protectedIDs = []
+      attempts = [:]
       last = key
     }
     var changes = [Change]()
@@ -82,7 +84,7 @@ struct SyncState: Codable {
           protectedIDs.insert(r.id)
           continue
         }
-        if !retry { continue }
+        if !retry || (attempts?[r.id] ?? 0) >= 4 { continue }
       } else if !first {
         continue
       }
@@ -102,7 +104,11 @@ struct SyncState: Codable {
     guard last == batch.key else { return }
     for c in batch.changes {
       waiting.removeValue(forKey: c.id)
-      if c.state == "busy" { waiting[c.id] = c }
+      if c.state == "busy" {
+        waiting[c.id] = c
+        if attempts == nil { attempts = [:] }
+        attempts?[c.id, default: 0] += 1
+      }
       if c.state == "verified" {
         protectedIDs.remove(c.id)
         if c.id != defaultID { saved[last, default: [:]][c.id] = c.after }
@@ -112,12 +118,14 @@ struct SyncState: Codable {
 }
 extension Store {
   func watch() {
+    dailyCheck()
     guard timer == nil else { return }
     timer = Timer.scheduledTimer(withTimeInterval: 12, repeats: true) { [weak self] _ in
       Task { @MainActor in self?.tick() }
     }
   }
   func tick() {
+    dailyCheck()
     guard !writing, !busy, !editing else { return }
     let now = Identity.read()
     if now.key != candidate {
@@ -162,7 +170,7 @@ extension Store {
   }
   func bind(_ rule: BindingRule, key: String, automatic: Bool, global: Bool) {
     guard key == identity.key, Identity.read().key == key, !key.isEmpty else {
-      notice = "账号待核实"
+      notice = tr("账号待核实", "Account unknown")
       return
     }
     rules.accounts[key] = rule
@@ -178,6 +186,9 @@ extension Store {
     state.waiting = [:]
     sync = state
     candidate = ""
-    notice = automatic ? "已授权，账号稳定后开始同步" : "自动同步已关闭"
+    notice =
+      automatic
+      ? tr("已授权，账号稳定后开始同步", "Sync authorized. Waiting for a stable login.")
+      : tr("自动同步已关闭", "Automatic sync off")
   }
 }
