@@ -3,7 +3,7 @@ import SwiftUI
 func tr(_ zh: String, _ en: String) -> String {
   UserDefaults.standard.string(forKey: "language") == "en" ? en : zh
 }
-let releaseURL = URL(string: "https://github.com/Devin-026/codex-profile-manager/releases/latest")!
+let releaseURL = URL(string: "https://github.com/Devin-026/ThreadGear/releases/latest")!
 extension Store {
   func checkVersion() {
     guard !versionBusy else { return }
@@ -12,9 +12,9 @@ extension Store {
       defer { versionBusy = false }
       do {
         let url = URL(
-          string: "https://api.github.com/repos/Devin-026/codex-profile-manager/releases/latest")!
+          string: "https://api.github.com/repos/Devin-026/ThreadGear/releases/latest")!
         var request = URLRequest(url: url, timeoutInterval: 12)
-        request.setValue("CodexProfileManager", forHTTPHeaderField: "User-Agent")
+        request.setValue("ThreadGear", forHTTPHeaderField: "User-Agent")
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)

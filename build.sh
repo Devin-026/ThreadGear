@@ -1,27 +1,28 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-app='Codex Profile Manager.app'
+app='ThreadGear.app'
 mkdir -p "$app/Contents/"{MacOS,Resources}
 source ./compile.sh
-rm -f "$app/Contents/Resources/scan.cjs"
 cp "$z/LICENSE" "$app/Contents/Resources/Zstandard-LICENSE.txt"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
+<!-- Preserve the preference domain for existing presets, locks and account rules. -->
 <key>CFBundleIdentifier</key><string>local.codexprofile.manager</string>
-<key>CFBundleExecutable</key><string>Manager</string>
-<key>CFBundleName</key><string>Codex Profile Manager</string>
+<key>CFBundleExecutable</key><string>ThreadGear</string>
+<key>CFBundleDisplayName</key><string>ThreadGear</string>
+<key>CFBundleName</key><string>ThreadGear</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>110</string>
-<key>CFBundleIconFile</key><string>Manager.icns</string>
+<key>CFBundleVersion</key><string>120</string>
+<key>CFBundleIconFile</key><string>ThreadGear.icns</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleShortVersionString</key><string>1.2.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST
-mkdir -p .build/Manager.iconset
-xcrun swift Icon.swift .build/Manager.iconset
-iconutil --convert icns .build/Manager.iconset -o "$app/Contents/Resources/Manager.icns"
-compile_manager -O -whole-module-optimization -o "$app/Contents/MacOS/Manager"
+mkdir -p .build/ThreadGear.iconset
+xcrun swift Icon.swift .build/ThreadGear.iconset
+iconutil --convert icns .build/ThreadGear.iconset -o "$app/Contents/Resources/ThreadGear.icns"
+compile_manager -O -whole-module-optimization -o "$app/Contents/MacOS/ThreadGear"
 codesign --force --sign - "$app"

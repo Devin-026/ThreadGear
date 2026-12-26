@@ -6,9 +6,12 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <EnableDefaultItems>false</EnableDefaultItems>
     <Nullable>enable</Nullable>
-    <AssemblyName>Codex-Profile-Manager-1.1.0-windows-x64</AssemblyName>
-    <Version>1.1.0</Version>
-    <Product>Codex Profile Manager</Product>
+    <AssemblyName>ThreadGear-1.2.0-windows-x64</AssemblyName>
+    <Version>1.2.0</Version>
+    <Product>ThreadGear</Product>
+    <RootNamespace>ThreadGear</RootNamespace>
+    <Title>ThreadGear</Title>
+    <Description>ThreadGear for Codex</Description>
     <ApplicationIcon>Manager.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

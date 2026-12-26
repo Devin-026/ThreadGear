@@ -16,10 +16,15 @@ struct Batch: Codable, Identifiable {
   }
   var applied: Int { changes.filter { $0.state == "verified" }.count }
   var summary: String { result + " · " + String(applied) + "/" + String(changes.count) }
-  static var root: URL {
-    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-      .appendingPathComponent("Codex Profile Manager/History")
+  // Preserve the existing history, pending recovery logs and writer lock during upgrades.
+  static func historyRoot(in support: URL) -> URL {
+    let legacy = support.appendingPathComponent("Codex Profile Manager/History")
+    let current = support.appendingPathComponent("ThreadGear/History")
+    if FileManager.default.fileExists(atPath: current.path) { return current }
+    return FileManager.default.fileExists(atPath: legacy.path) ? legacy : current
   }
+  static let root = historyRoot(in:
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
   func save(_ dir: URL) throws {
     try JSONEncoder().encode(self).write(
       to: dir.appendingPathComponent("batch.json"), options: .atomic)

@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using ZstdSharp;
 
-namespace ProfileManager;
+namespace ThreadGear;
 
 static class Checks
 {
@@ -21,7 +21,7 @@ static class Checks
     }
     static void Main(string[] args)
     {
-        var folder = Directory.CreateTempSubdirectory("cpm-checks-");
+        var folder = Directory.CreateTempSubdirectory("threadgear-checks-");
         try
         {
             Synthetic(folder.FullName);
@@ -32,6 +32,19 @@ static class Checks
 
     static void Synthetic(string home)
     {
+        var data = Path.Combine(home, "app-data");
+        Require(Local.ResolveFolder(data) == Path.Combine(data, "ThreadGear"), "fresh install data folder");
+        var legacy = Path.Combine(data, "Codex Profile Manager");
+        Directory.CreateDirectory(legacy);
+        var old = Path.Combine(legacy, "settings.json");
+        File.WriteAllText(old, """{"English":true,"Seen":true,"Profiles":[{"Name":"Plus","Effort":"low","Speed":"Normal"}],"Rules":{"user":"Plus"},"Locked":["protected"]}""");
+        var original = File.ReadAllBytes(old);
+        var existing = Local.ResolveFolder(data);
+        var prefs = JsonSerializer.Deserialize<Preferences>(File.ReadAllBytes(Path.Combine(existing, "settings.json")))!;
+        Require(existing == legacy && prefs.Seen && prefs.Profiles.Single().Name == prefs.Rules["user"] &&
+            prefs.Locked.Contains("protected") && original.SequenceEqual(File.ReadAllBytes(old)), "legacy preferences and locks");
+        Local.Save(Path.Combine(legacy, "History", "demo", "batch.json"), new Batch("user", DateTimeOffset.Now, []));
+        Require(Batch.History(Path.Combine(existing, "History"), "user").Count() == 1, "legacy history");
         var path = Path.Combine(home, "state_5.sqlite");
         var dir = Directory.CreateDirectory(Path.Combine(home, "sessions")).FullName;
         using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());

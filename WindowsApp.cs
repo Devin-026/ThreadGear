@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -13,17 +12,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace ProfileManager;
+namespace ThreadGear;
 
-sealed class Preferences
-{
-    public bool English { get; set; } = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "zh";
-    public bool Seen { get; set; }
-    public List<Preset> Profiles { get; set; } =
-        [new("Economy", Effort: "low", Speed: "Normal"), new("Balanced", Effort: "medium"), new("Deep", Effort: "high")];
-    public Dictionary<string, string> Rules { get; set; } = [];
-    public HashSet<string> Locked { get; set; } = [];
-}
 record Choice(string Id, string Label);
 
 public partial class ManagerWindow : Window
@@ -41,7 +31,7 @@ public partial class ManagerWindow : Window
         catch (Exception e)
         {
             if (demo) File.WriteAllText("ui-error.txt", e.ToString());
-            else MessageBox.Show("Codex Profile Manager could not start. Check your local settings and try again.", "Codex Profile Manager");
+            else MessageBox.Show("ThreadGear could not start. Check your local settings and try again.", "ThreadGear");
             return 1;
         }
     }

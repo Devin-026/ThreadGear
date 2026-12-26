@@ -2,6 +2,18 @@
   import Foundation
   @main struct Tests {
     static func main() throws {
+      let support = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: support) }
+      precondition(Batch.historyRoot(in: support).path.hasSuffix("/ThreadGear/History"))
+      let legacy = support.appendingPathComponent("Codex Profile Manager/History")
+      let batch = Batch(key: "demo", changes: [])
+      let folder = legacy.appendingPathComponent(batch.id)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try batch.save(folder)
+      let upgraded = Batch.historyRoot(in: support)
+      precondition(upgraded.path == legacy.path && Batch.history(upgraded).first?.id == batch.id)
+      precondition(!FileManager.default.fileExists(atPath: support.appendingPathComponent("ThreadGear").path))
+      print("PASS: ThreadGear fresh install and legacy backup discovery")
       let a = Row(
         id: "1", title: "A", parent: "Parent", model: "m", effort: "high", speed: "Fast", note: "",
         project: "P", pid: "p", interactive: true, archived: false, pinned: true, updated: 100)

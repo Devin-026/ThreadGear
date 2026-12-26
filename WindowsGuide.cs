@@ -10,7 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace ProfileManager;
+namespace ThreadGear;
 
 public partial class ManagerWindow
 {
@@ -123,6 +123,7 @@ public partial class ManagerWindow
     async Task CheckInterface()
     {
         if (!demo) throw new InvalidOperationException();
+        if (Title != "ThreadGear" || Logo.Source == null) throw new Exception("Missing ThreadGear branding");
         Width = 1080;
         Height = 700;
         WindowStartupLocation = WindowStartupLocation.Manual;

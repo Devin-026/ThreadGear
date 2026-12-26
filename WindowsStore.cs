@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,8 +11,17 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ZstdSharp;
 
-namespace ProfileManager;
+namespace ThreadGear;
 
+sealed class Preferences
+{
+    public bool English { get; set; } = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "zh";
+    public bool Seen { get; set; }
+    public List<Preset> Profiles { get; set; } =
+        [new("Economy", Effort: "low", Speed: "Normal"), new("Balanced", Effort: "medium"), new("Deep", Effort: "high")];
+    public Dictionary<string, string> Rules { get; set; } = [];
+    public HashSet<string> Locked { get; set; } = [];
+}
 static class Local
 {
     public static string Text(this JsonNode? value, string name) =>
@@ -41,8 +51,15 @@ static class Local
     public static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     public static string Home => Path.GetFullPath(Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } s
         ? s : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"));
-    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Codex Profile Manager");
+    // Use one folder for settings, history and the writer lock. Never move live user data.
+    public static string ResolveFolder(string root)
+    {
+        var current = Path.Combine(root, "ThreadGear");
+        var legacy = Path.Combine(root, "Codex Profile Manager");
+        return !Directory.Exists(current) && Directory.Exists(legacy) ? legacy : current;
+    }
+    public static string Folder { get; } = ResolveFolder(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 }
 
 record Account(string Key = "", string User = "", string Plan = "")

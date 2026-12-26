@@ -99,10 +99,10 @@ struct MenuContent: View {
     Toggle(tr("暂停自动同步", "Pause auto-sync"), isOn: $s.paused)
     Divider()
     Button(tr("快速上手", "Quick tour")) { launch("guide") }.disabled(s.editing || s.writing)
-    Button(tr("打开管理窗口", "Open manager")) { launch() }
+    Button(tr("打开 ThreadGear", "Open ThreadGear")) { launch() }
     Button(tr("重新扫描", "Refresh")) { s.refresh() }.disabled(s.busy || s.writing || s.editing)
     Options(s: s).disabled(s.editing || s.writing)
-    Button(tr("退出管理器", "Quit")) { NSApp.terminate(nil) }.keyboardShortcut("q").disabled(s.writing)
+    Button(tr("退出 ThreadGear", "Quit ThreadGear")) { NSApp.terminate(nil) }.keyboardShortcut("q").disabled(s.writing)
   }
 }
 extension Main {
@@ -157,7 +157,7 @@ extension Main {
       return true
     }
     icon.isTemplate = true
-    icon.accessibilityDescription = "Codex Profile Manager"
+    icon.accessibilityDescription = "ThreadGear"
     return icon
   }()
 }

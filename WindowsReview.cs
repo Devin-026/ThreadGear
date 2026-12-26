@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace ProfileManager;
+namespace ThreadGear;
 
 public partial class ManagerWindow
 {
@@ -78,7 +78,7 @@ public partial class ManagerWindow
     {
         var d = new Window { Title = title, Owner = this, Width = 690, Height = 480, MinWidth = 540, MinHeight = 360,
             FontSize = 14, WindowStartupLocation = WindowStartupLocation.CenterOwner, Resources = { MergedDictionaries = { Resources } } };
-        var root = new DockPanel { Margin = new Thickness(20) };
+        var root = new DockPanel();
         var exit = new Button { Content = T("关闭", "Close"), IsCancel = true };
         var footer = new DockPanel { LastChildFill = false };
         DockPanel.SetDock(exit, Dock.Right);
@@ -89,7 +89,7 @@ public partial class ManagerWindow
         list.Margin = new Thickness(0, 12, 0, 12);
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto);
         root.Children.Add(top); root.Children.Add(footer); root.Children.Add(list);
-        d.Content = root;
+        d.Content = new Border { Background = Brushes.White, Padding = new Thickness(20), Child = root };
         return d;
     }
 

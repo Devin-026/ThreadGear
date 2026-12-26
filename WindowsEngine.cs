@@ -8,7 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 
-namespace ProfileManager;
+namespace ThreadGear;
 
 record Change(string Id, string Fingerprint, Values Before, Values After)
 {
@@ -71,7 +71,7 @@ sealed class Service : IService
         try
         {
             process.BeginErrorReadLine();
-            Call("initialize", new { clientInfo = new { name = "profile_manager", version = "1.1.0" },
+            Call("initialize", new { clientInfo = new { name = "threadgear", version = "1.2.0" },
                 capabilities = new { experimentalApi = true } });
             Send(new { method = "initialized" });
         }

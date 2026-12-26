@@ -47,7 +47,7 @@
       let w = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 1180, height: 756),
         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-      w.title = "Codex Profile Manager · Demo"
+      w.title = "ThreadGear · Demo"
       w.appearance = NSAppearance(named: .aqua)
       let tour = CommandLine.arguments.contains("--tour")
       if tour {

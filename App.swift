@@ -165,11 +165,11 @@ struct Profile: Codable, Identifiable {
 #if !TEST
   @main
 #endif
-struct Manager: App {
+struct ThreadGearApp: App {
   @StateObject var store = Store()
   @Environment(\.openWindow) var open
   var body: some Scene {
-    Window("Codex Profile Manager", id: "main") {
+    Window("ThreadGear", id: "main") {
       Main(s: store).onAppear {
         store.watch()
         if store.scan == nil { store.refresh() }
@@ -178,7 +178,7 @@ struct Manager: App {
     MenuBarExtra {
       MenuContent(s: store)
     } label: {
-      Image(nsImage: MenuMark.image).accessibilityLabel("Codex Profile Manager")
+      Image(nsImage: MenuMark.image).accessibilityLabel("ThreadGear")
     }
   }
 }
@@ -487,7 +487,7 @@ struct Main: View {
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 8) {
         Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 31, height: 31)
-        Text("Profile Manager").font(.headline)
+        Text("ThreadGear").font(.system(size: 16, weight: .semibold))
       }
       Text(tr("对话范围", "Threads")).foregroundStyle(.secondary).padding(.top)
       ForEach(0..<4, id: \.self) { i in
@@ -618,7 +618,7 @@ struct Main: View {
       }
       Text(
         tr(
-          "模型来自本机缓存。保存仅影响管理器，切换预设会放弃未保存的编辑。",
+          "模型来自本机缓存。保存仅影响 ThreadGear，切换预设会放弃未保存的编辑。",
           "Cached models. Save presets locally before switching to keep your edits.")
       ).font(.caption).foregroundStyle(.secondary)
     }
