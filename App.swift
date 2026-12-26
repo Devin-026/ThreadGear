@@ -78,6 +78,8 @@ struct Profile: Codable, Identifiable {
     didSet { UserDefaults.standard.set(try? JSONEncoder().encode(rules), forKey: "rules") }
   }
   @Published var busy = false
+  @Published var writing = false
+  @Published var notice = ""
   @Published var error = ""
   @Published var profiles =
     (UserDefaults.standard.data(forKey: "profiles").flatMap {
@@ -88,7 +90,7 @@ struct Profile: Codable, Identifiable {
     ]
   func save() { UserDefaults.standard.set(try? JSONEncoder().encode(profiles), forKey: "profiles") }
   func refresh() {
-    guard !busy else { return }
+    guard !busy, !writing else { return }
     identity = Identity.read()
     busy = true
     error = ""
@@ -134,11 +136,15 @@ struct Main: View {
   @State var selection = Set<String>()
   @State var preview = false
   @State var confirm = false
+  @State var armed = false
+  @State var history = false
   @State var editRule = false
   @State var useRule = false
   func target(_ r: Row) -> Profile? { useRule ? s.resolve(r) : draft }
   func explain(_ r: Row) -> String {
     if s.rules.locked.contains(r.id) { return "已锁定" }
+    if r.archived || !r.parent.isEmpty { return "仅查看" }
+    if let v = Values(r), !v.allowed(models) { return "无法保证恢复原配置" }
     guard let p = target(r) else { return "未配置预设" }
     return p.name + "  ·  " + p.diff(r, models)
   }
@@ -228,7 +234,8 @@ struct Main: View {
       VStack(alignment: .leading, spacing: 14) {
         HStack {
           Text("对话配置").font(.title2.bold())
-          Text("只读").foregroundStyle(.teal)
+          Button("备份记录") { history = true }
+          if s.writing { ProgressView().controlSize(.small) }
           Spacer()
           Text(s.label).font(.callout.monospacedDigit())
           Button("账号规则") { editRule = true }.disabled(s.identity.key.isEmpty)
@@ -238,6 +245,7 @@ struct Main: View {
             Image(systemName: "arrow.clockwise")
           }.disabled(s.busy).help("重新扫描")
         }
+        if !s.notice.isEmpty { Text(s.notice).foregroundStyle(.secondary).textSelection(.enabled) }
         filters
         HStack {
           Picker("筛选", selection: $quick) {
@@ -284,6 +292,8 @@ struct Main: View {
         editor
       }.padding(20)
     }.frame(minWidth: 1080, minHeight: 680)
+      .disabled(s.writing)
+      .sheet(isPresented: $history) { History(s: s) }
       .onAppear { if let p = s.profiles.first { draft = p } }
       .onChange(of: s.busy) { _, busy in if !busy { selection.formIntersection(all.map(\.id)) } }
       .onChange(of: quick) { _, q in if q == 7 { scope = 3 } }
@@ -420,7 +430,8 @@ struct Main: View {
   var previewView: some View {
     VStack(alignment: .leading, spacing: 14) {
       Text((useRule ? "账号规则" : draft.name) + " · 差异预览").font(.title2.bold())
-      Text("仅比较记录，未验证账号权限或运行状态。不会写入 Codex。")
+      Text("仅处理未归档、原值明确且兼容的对话。备份含敏感数据，仅保存在本机。忙碌或冲突时跳过。")
+      applyBar.onDisappear { armed = false }
       List(chosen) { r in
         VStack(alignment: .leading) {
           Text(r.title).lineLimit(1)

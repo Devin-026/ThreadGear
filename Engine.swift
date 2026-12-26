@@ -1,0 +1,157 @@
+import Foundation
+
+struct Change: Codable, Identifiable {
+  var id: String, before: Values, after: Values
+  var state = "planned"
+  var reverse: Change { Change(id: id, before: after, after: before) }
+}
+struct Batch: Codable, Identifiable {
+  var id = UUID().uuidString, date = Date()
+  var key: String, changes: [Change]
+  var result = "prepared"
+  var undo: [Change] {
+    changes.reversed().filter {
+      $0.state == "verified" || $0.state == "uncertain" || $0.state == "sent"
+    }.map { $0.reverse }
+  }
+  var applied: Int { changes.filter { $0.state == "verified" }.count }
+  var summary: String { result + " · " + String(applied) + "/" + String(changes.count) }
+  static var root: URL {
+    FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Codex Profile Manager/History")
+  }
+  func save(_ dir: URL) throws {
+    try JSONEncoder().encode(self).write(
+      to: dir.appendingPathComponent("batch.json"), options: .atomic)
+  }
+  static func history(_ root: URL = Self.root) -> [Self] {
+    let folders =
+      (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil))
+      ?? []
+    return folders.compactMap { dir -> Self? in
+      guard let data = try? Data(contentsOf: dir.appendingPathComponent("batch.json")) else {
+        return nil
+      }
+      return try? JSONDecoder().decode(Self.self, from: data)
+    }.sorted { $0.date > $1.date }
+  }
+}
+struct Engine {
+  var dir = home, root = Batch.root
+  let account: Identity
+  #if TEST
+    var failAfterFirst = false
+  #endif
+  private func invariant(_ m: [String: String]) -> [String: String] {
+    m.filter { !["model", "reasoning_effort"].contains($0.key) }
+  }
+  func execute(_ requested: [Change]) throws -> Batch {
+    guard !requested.isEmpty, !account.key.isEmpty,
+      Set(requested.map { $0.id }).count == requested.count
+    else { throw Failure("Invalid selection") }
+    let db = try Database(dir)
+    try db.validate()
+    let fm = FileManager.default
+    try fm.createDirectory(
+      at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let lock = open(root.appendingPathComponent("engine.lock").path, O_CREAT | O_RDWR, 0o600)
+    guard lock >= 0 else { throw Failure("History unavailable") }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure("Another batch is active") }
+    var batch = Batch(key: account.key, changes: requested)
+    let folder = root.appendingPathComponent(batch.id)
+    try fm.createDirectory(
+      at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    try db.backup(folder.appendingPathComponent("state_5.sqlite"))
+    try batch.save(folder)
+    var original = [String: [String: String]]()
+    var sent = [Int]()
+    let server = try Service(dir)
+    defer { server.close() }
+    do {
+      try server.verify(account, dir: dir)
+      let models = try server.capabilities()
+      for i in requested.indices {
+        let c = requested[i]
+        guard UUID(uuidString: c.id) != nil, c.before != c.after, c.before.allowed(models),
+          c.after.allowed(models),
+          let m = try db.metadata(c.id), m["archived"] == "0",
+          m["attached_thread_parent_id"] == nil,
+          ["cli", "vscode", "{\"custom\":\"chatgpt\"}", "{\"custom\":\"atlas\"}"].contains(
+            m["source"] ?? ""),
+          m["model"] == c.before.model, m["reasoning_effort"] == c.before.effort
+        else {
+          batch.changes[i].state = "ineligible"
+          continue
+        }
+        let current: Values
+        do { current = try server.settings(c.id) } catch let e as Failure {
+          batch.changes[i].state = e.reason == "Busy" ? "busy" : "unavailable"
+          continue
+        }
+        guard current == c.before, try db.metadata(c.id) == m else {
+          batch.changes[i].state = "conflict"
+          continue
+        }
+        try server.verify(account, dir: dir)
+        original[c.id] = invariant(m)
+        batch.changes[i].state = "sent"
+        try batch.save(folder)
+        sent.append(i)
+        var args: Object = c.after.changes(from: c.before)
+        args["threadId"] = c.id
+        _ = try server.call("thread/settings/update", args)
+        guard try server.settings(c.id) == c.after else {
+          throw Failure("Live verification failed")
+        }
+        #if TEST
+          if failAfterFirst { throw Failure("Simulated interruption") }
+        #endif
+      }
+      server.close()
+      if !sent.isEmpty {
+        let reader = try Service(dir)
+        defer { reader.close() }
+        try reader.verify(account, dir: dir)
+        for i in sent {
+          let c = requested[i]
+          guard try reader.settings(c.id) == c.after, let m = try db.metadata(c.id),
+            m["model"] == c.after.model, m["reasoning_effort"] == c.after.effort,
+            invariant(m) == original[c.id]
+          else { throw Failure("Persistence check failed") }
+          batch.changes[i].state = "verified"
+        }
+      }
+      batch.result = sent.count == requested.count ? "verified" : "skipped items"
+    } catch {
+      server.close()
+      batch.result = (error as? Failure)?.reason ?? "Failed"
+      for i in sent.reversed() {
+        let c = requested[i]
+        batch.changes[i].state = "uncertain"
+        do {
+          let rollback = try Service(dir)
+          defer { rollback.close() }
+          try rollback.verify(account, dir: dir)
+          let live = try rollback.settings(c.id)
+          if live != c.before {
+            guard live == c.after else { continue }
+            var args: Object = c.before.changes(from: c.after)
+            args["threadId"] = c.id
+            _ = try rollback.call("thread/settings/update", args)
+          }
+          rollback.close()
+          let check = try Service(dir)
+          defer { check.close() }
+          if try check.settings(c.id) == c.before, let m = try db.metadata(c.id),
+            invariant(m) == original[c.id]
+          {
+            batch.changes[i].state = "reverted"
+          }
+        } catch {}
+      }
+    }
+    try batch.save(folder)
+    return batch
+  }
+}

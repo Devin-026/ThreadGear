@@ -53,7 +53,8 @@ struct Rules: Codable {
   mutating func remove(_ id: UUID) {
     for k in Array(accounts.keys) {
       if accounts[k]?.fallback == id { accounts[k]?.fallback = nil }
-      let remaining = accounts[k]!.projects.filter { $0.value != id }; accounts[k]?.projects = remaining
+      let remaining = accounts[k]!.projects.filter { $0.value != id }
+      accounts[k]?.projects = remaining
     }
   }
 }

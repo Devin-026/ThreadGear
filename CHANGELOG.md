@@ -13,3 +13,7 @@
 ## 0.3.0
 
 - Bind saved presets to a local account fingerprint and override by project. Protect individual conversations with a persistent lock. Rules affect previews only.
+
+## 0.4.0
+
+- Add explicit per-batch authorization, SQLite online backup, capability checks, guarded updates, verification after reopening and conditional rollback. Include an offline integration test.

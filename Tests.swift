@@ -21,6 +21,12 @@
       precondition(rules.profile("a", "p", [preset])?.id == preset.id)
       print("PASS: account isolation and overrides")
       print("PASS: filters, dates and preview")
+      if CommandLine.arguments.contains("--integration") {
+        do { try integration() } catch {
+          print(error.localizedDescription)
+          exit(1)
+        }
+      }
     }
   }
 #endif
