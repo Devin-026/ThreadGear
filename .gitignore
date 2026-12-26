@@ -6,3 +6,9 @@
 auth.json
 .build/
 *.dmg
+bin/
+obj/
+dist/
+win-test/
+*.exe
+ui-error.txt
