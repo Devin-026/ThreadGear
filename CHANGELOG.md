@@ -31,3 +31,5 @@
 - Replace the external Node helper with Swift, SQLite and a bounded streaming Zstandard reader.
 - Add English and Chinese controls, privacy mode, release checks and an Apple silicon disk image.
 - Add native scanner checks and synthetic screenshots. Limit automatic busy retries.
+
+- Group filtered rows once for the project tree and build the app in optimized mode.

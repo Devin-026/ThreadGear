@@ -23,5 +23,5 @@ PLIST
 mkdir -p .build/Manager.iconset
 xcrun swift Icon.swift .build/Manager.iconset
 iconutil --convert icns .build/Manager.iconset -o "$app/Contents/Resources/Manager.icns"
-compile_manager -o "$app/Contents/MacOS/Manager"
+compile_manager -O -whole-module-optimization -o "$app/Contents/MacOS/Manager"
 codesign --force --sign - "$app"

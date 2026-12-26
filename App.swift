@@ -27,7 +27,16 @@ struct Model: Decodable, Identifiable {
   let levels: [String]
   let fast: Bool
 }
-struct Scan { let items: [Row], models: [Model] }
+struct Scan {
+  let items: [Row], models: [Model], projects: [Row]
+  init(items: [Row], models: [Model]) {
+    self.items = items
+    self.models = models
+    projects = Dictionary(grouping: items, by: \.pid).compactMap { $0.value.first }.sorted {
+      $0.project.localizedStandardCompare($1.project) == .orderedAscending
+    }
+  }
+}
 struct Profile: Codable, Identifiable {
   var id = UUID()
   var name: String
@@ -212,31 +221,32 @@ struct Main: View {
   }
   func checkbox(_ items: [Row]) -> some View {
     let ids = Set(items.filter { $0.interactive }.map(\.id))
-    let on = ids.isSubset(of: selection) && !ids.isEmpty
+    let checked = selection
+    let on = ids.isSubset(of: checked) && !ids.isEmpty
     return Button {
       select(items, !on)
     } label: {
       Image(
         systemName: on
           ? "checkmark.square.fill"
-          : selection.isDisjoint(with: ids) ? "square" : "minus.square.fill"
+          : checked.isDisjoint(with: ids) ? "square" : "minus.square.fill"
       )
       .foregroundStyle(on ? Color.teal : Color.secondary)
     }.buttonStyle(.plain).disabled(ids.isEmpty).accessibilityLabel(
       on ? tr("取消选择", "Deselect") : tr("选择", "Select"))
   }
-  var projects: [Row] {
-    Dictionary(grouping: all, by: { $0.pid }).compactMap { $0.value.first }.sorted {
-      $0.project.localizedStandardCompare($1.project) == .orderedAscending
-    }
-  }
+  var projects: [Row] { s.scan?.projects ?? [] }
   var tree: some View {
-    ScrollView {
+    let groups = Dictionary(grouping: filtered, by: \.pid)
+    return ScrollView {
       LazyVStack(alignment: .leading, spacing: 9) {
-        Button(tr("全部项目", "All projects")) { project = "" }.buttonStyle(.plain).foregroundColor(
+        Button(tr("全部项目", "All projects")) {
+          selectedOnly = false
+          project = ""
+        }.buttonStyle(.plain).foregroundColor(
           project.isEmpty ? .teal : .primary)
         ForEach(projects) { r in
-          let children = filtered.filter { $0.pid == r.pid }
+          let children = groups[r.pid] ?? []
           HStack(spacing: 6) {
             Button {
               if !expanded.insert(r.pid).inserted { expanded.remove(r.pid) }
@@ -247,6 +257,7 @@ struct Main: View {
             }.buttonStyle(.plain)
             checkbox(children)
             Button {
+              selectedOnly = false
               project = r.pid
             } label: {
               Text(s.projectName(r)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
@@ -270,7 +281,11 @@ struct Main: View {
   }
   var models: [Model] { s.scan?.models ?? [] }
   var filtered: [Row] {
-    ordered.filter { r in
+    let scope = self.scope
+    let quick = self.quick
+    let search = self.search
+    let model = self.model
+    return ordered.filter { r in
       (scope == 3 || (scope == 2 ? !r.interactive : r.interactive && r.archived == (scope == 1)))
         && r.matches(quick) && (model.isEmpty || r.model == model)
         && (search.isEmpty || r.parent.localizedCaseInsensitiveContains(search)
@@ -279,9 +294,13 @@ struct Main: View {
     }
   }
   var rows: [Row] {
-    selectedOnly ? chosen : filtered.filter { project.isEmpty || project == $0.pid }
+    let project = self.project
+    return selectedOnly ? chosen : filtered.filter { project.isEmpty || project == $0.pid }
   }
-  var chosen: [Row] { all.filter { selection.contains($0.id) } }
+  var chosen: [Row] {
+    let ids = selection
+    return all.filter { ids.contains($0.id) }
+  }
   var body: some View {
     HStack(spacing: 0) {
       sidebar.frame(width: 246).background(.quaternary.opacity(0.35))
@@ -426,7 +445,10 @@ struct Main: View {
       }
   }
   var sidebar: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    var counts = [0, 0, 0, all.count]
+    for r in all { counts[r.interactive ? (r.archived ? 1 : 0) : 2] += 1 }
+    let totals = counts
+    return VStack(alignment: .leading, spacing: 12) {
       Label("Profile Manager", systemImage: "slider.horizontal.3").font(.headline)
       Text(tr("对话范围", "Threads")).foregroundStyle(.secondary).padding(.top)
       ForEach(0..<4, id: \.self) { i in
@@ -441,14 +463,7 @@ struct Main: View {
                 tr("全部记录", "All records"),
               ][i])
             Spacer()
-            Text(
-              String(
-                [
-                  all.filter { $0.interactive && !$0.archived }.count,
-                  all.filter { $0.interactive && $0.archived }.count,
-                  all.filter { !$0.interactive }.count, all.count,
-                ][i])
-            ).monospacedDigit()
+            Text(String(totals[i])).monospacedDigit()
           }
           .padding(7).background(
             scope == i ? Color.teal.opacity(0.16) : Color.clear,
