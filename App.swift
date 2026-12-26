@@ -69,6 +69,14 @@ struct Profile: Codable, Identifiable {
 }
 @MainActor final class Store: ObservableObject {
   @Published var scan: Scan?
+  @Published var identity = Identity()
+  @Published var rules =
+    (UserDefaults.standard.data(forKey: "rules").flatMap {
+      try? JSONDecoder().decode(Rules.self, from: $0)
+    }) ?? Rules()
+  {
+    didSet { UserDefaults.standard.set(try? JSONEncoder().encode(rules), forKey: "rules") }
+  }
   @Published var busy = false
   @Published var error = ""
   @Published var profiles =
@@ -81,6 +89,7 @@ struct Profile: Codable, Identifiable {
   func save() { UserDefaults.standard.set(try? JSONEncoder().encode(profiles), forKey: "profiles") }
   func refresh() {
     guard !busy else { return }
+    identity = Identity.read()
     busy = true
     error = ""
     scan = nil
@@ -93,7 +102,7 @@ struct Profile: Codable, Identifiable {
   }
 }
 #if !TEST
-@main
+  @main
 #endif
 struct Manager: App {
   @StateObject var store = Store()
@@ -103,8 +112,8 @@ struct Manager: App {
       Main(s: store).onAppear { if store.scan == nil { store.refresh() } }
     }.defaultSize(width: 1160, height: 720)
     MenuBarExtra("Codex Profile Manager", systemImage: "slider.horizontal.3") {
-      Text(store.scan?.account ?? "Codex Profile Manager")
-      Text(store.scan?.plan ?? "只读预览")
+      Text(store.label)
+      Text(store.identity.plan.isEmpty ? "套餐待核实" : store.identity.plan)
       Button("打开管理窗口") {
         open(id: "main")
         NSApp.activate(ignoringOtherApps: true)
@@ -125,6 +134,14 @@ struct Main: View {
   @State var selection = Set<String>()
   @State var preview = false
   @State var confirm = false
+  @State var editRule = false
+  @State var useRule = false
+  func target(_ r: Row) -> Profile? { useRule ? s.resolve(r) : draft }
+  func explain(_ r: Row) -> String {
+    if s.rules.locked.contains(r.id) { return "已锁定" }
+    guard let p = target(r) else { return "未配置预设" }
+    return p.name + "  ·  " + p.diff(r, models)
+  }
   @State var quick = 0
   @State var expanded = Set<String>()
   @State var selectedOnly = false
@@ -213,8 +230,8 @@ struct Main: View {
           Text("对话配置").font(.title2.bold())
           Text("只读").foregroundStyle(.teal)
           Spacer()
-          Text(s.scan?.account ?? "").font(.callout.monospacedDigit())
-          Text(s.scan?.plan ?? "").foregroundStyle(.secondary)
+          Text(s.label).font(.callout.monospacedDigit())
+          Button("账号规则") { editRule = true }.disabled(s.identity.key.isEmpty)
           Button {
             s.refresh()
           } label: {
@@ -233,6 +250,14 @@ struct Main: View {
         }
         Table(rows) {
           TableColumn("选") { r in checkbox([r]) }.width(24)
+          TableColumn("锁") { r in
+            Button {
+              s.lock(r)
+            } label: {
+              Image(systemName: s.rules.locked.contains(r.id) ? "lock.fill" : "lock.open")
+                .foregroundStyle(s.rules.locked.contains(r.id) ? Color.orange : Color.secondary)
+            }.buttonStyle(.plain).help("锁定或解除保护")
+          }.width(23)
           TableColumn("线程名称") { r in
             VStack(alignment: .leading) {
               Text((r.pinned ? "★ " : "") + r.title).lineLimit(1).help(r.title)
@@ -262,9 +287,13 @@ struct Main: View {
       .onAppear { if let p = s.profiles.first { draft = p } }
       .onChange(of: s.busy) { _, busy in if !busy { selection.formIntersection(all.map(\.id)) } }
       .onChange(of: quick) { _, q in if q == 7 { scope = 3 } }
+      .sheet(isPresented: $editRule) {
+        RuleEditor(s: s, rule: s.current, account: s.identity.key, projects: projects)
+      }
       .sheet(isPresented: $preview) { previewView }
       .confirmationDialog("删除本地预设？", isPresented: $confirm) {
         Button("删除", role: .destructive) {
+          s.rules.remove(draft.id)
           s.profiles.removeAll { $0.id == draft.id }
           s.save()
           draft = s.profiles.first ?? Profile(name: "新预设")
@@ -364,6 +393,7 @@ struct Main: View {
         }.disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         Button("删除") { confirm = true }.disabled(!s.profiles.contains { $0.id == draft.id })
         Spacer()
+        Toggle("按账号规则", isOn: $useRule).disabled(s.identity.key.isEmpty)
         Button("预览 \(chosen.count) 条") { preview = true }.buttonStyle(.borderedProminent).disabled(
           chosen.isEmpty)
       }
@@ -389,12 +419,12 @@ struct Main: View {
   }
   var previewView: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text(draft.name + " · 差异预览").font(.title2.bold())
+      Text((useRule ? "账号规则" : draft.name) + " · 差异预览").font(.title2.bold())
       Text("仅比较记录，未验证账号权限或运行状态。不会写入 Codex。")
       List(chosen) { r in
         VStack(alignment: .leading) {
           Text(r.title).lineLimit(1)
-          Text(draft.diff(r, models)).foregroundStyle(.secondary).textSelection(.enabled)
+          Text(explain(r)).foregroundStyle(.secondary).textSelection(.enabled)
         }
       }
       HStack {

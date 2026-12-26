@@ -9,3 +9,7 @@
 ## 0.2.0
 
 - Expand projects, select across filters, view pins and open threads in Codex. Filter by recent activity, speed, effort, missing records or parent. Background jobs stay view-only.
+
+## 0.3.0
+
+- Bind saved presets to a local account fingerprint and override by project. Protect individual conversations with a persistent lock. Rules affect previews only.

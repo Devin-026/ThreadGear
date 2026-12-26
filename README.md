@@ -1,11 +1,11 @@
 # Codex Profile Manager
 
 **Preview changes across Codex conversations from the macOS menu bar.**  
-[中文说明](#中文说明) · SwiftUI · Local only · Read-only preview v0.2.0
+[中文说明](#中文说明) · SwiftUI · Local only · Read-only preview v0.3.0
 
 Switching between plans and wondering which old threads still use Fast mode? Filter by project or model, select a group of conversations, and compare a saved preset against each thread’s last known settings.
 
-> This version previews changes only. It cannot switch accounts, apply settings, estimate quota savings, or restore profiles automatically. The interface is in Chinese.
+> This version previews changes only. Bind an account and add project overrides via 账号规则. Locked threads are excluded. It cannot switch accounts, apply settings, estimate quota savings, or restore profiles automatically. The interface is in Chinese.
 
 ### Example · a lower-usage preset
 
@@ -35,7 +35,7 @@ The build is signed locally with an ad hoc signature. Use the sliders icon in th
 ## Privacy and limitations
 
 - The scanner opens `~/.codex/state_5.sqlite` read-only. It reads local project mappings, the model cache and JSONL or Zstandard session files. It looks for the last matching `thread_settings_applied` event. Local records can differ from live settings.
-- The helper reads `~/.codex/auth.json` locally to derive a short account fingerprint and a possible plan hint from cached ID token claims. These claims are unverified. No credentials are saved by the app. It makes no network requests.
+- The helper reads `~/.codex/auth.json` locally to derive a short account fingerprint and a possible plan hint from local login metadata. These claims are unverified. No credentials are saved by the app. It makes no network requests.
 - Presets stay in macOS UserDefaults. Thread titles and project names can be sensitive. Please redact screenshots and never attach credentials, session files or databases to issues.
 - The scanner targets a specific local layout. Missing files, conflicting records and unsupported models may prevent a preview. Large histories can take time to scan.
 

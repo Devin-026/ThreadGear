@@ -1,16 +1,26 @@
 #if TEST
-import Foundation
-@main struct Tests {
-  static func main() throws {
-    let a = Row(id:"1",title:"A",parent:"Parent",model:"m",effort:"high",speed:"Fast",note:"",project:"P",pid:"p",interactive:true,archived:false,pinned:true,updated:100)
-    for q in [0,1,2,3,4,6,7] {precondition(a.matches(q,now:110))}
-    precondition(!a.matches(5))
-    precondition(!a.matches(1,now:100+8*86400) && a.matches(2,now:100+8*86400))
-    precondition(!a.matches(2,now:100+31*86400))
-    let m = Model(id:"m",levels:["low","high"],fast:true)
-    let preset = Profile(name:"Test",effort:"low",speed:"Normal")
-    precondition(preset.diff(a,[m]).contains("low"))
-    print("PASS: filters, dates and preview")
+  import Foundation
+  @main struct Tests {
+    static func main() throws {
+      let a = Row(
+        id: "1", title: "A", parent: "Parent", model: "m", effort: "high", speed: "Fast", note: "",
+        project: "P", pid: "p", interactive: true, archived: false, pinned: true, updated: 100)
+      for q in [0, 1, 2, 3, 4, 6, 7] { precondition(a.matches(q, now: 110)) }
+      precondition(!a.matches(5))
+      precondition(!a.matches(1, now: 100 + 8 * 86400) && a.matches(2, now: 100 + 8 * 86400))
+      precondition(!a.matches(2, now: 100 + 31 * 86400))
+      let m = Model(id: "m", levels: ["low", "high"], fast: true)
+      let preset = Profile(name: "Test", effort: "low", speed: "Normal")
+      precondition(preset.diff(a, [m]).contains("low"))
+      var rules = Rules()
+      let other = Profile(name: "Other")
+      rules.accounts["a"] = BindingRule(fallback: preset.id, projects: ["p": other.id])
+      precondition(rules.profile("a", "p", [preset, other])?.id == other.id)
+      precondition(rules.profile("b", "p", [preset, other]) == nil)
+      rules.remove(other.id)
+      precondition(rules.profile("a", "p", [preset])?.id == preset.id)
+      print("PASS: account isolation and overrides")
+      print("PASS: filters, dates and preview")
+    }
   }
-}
 #endif
