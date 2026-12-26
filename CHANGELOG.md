@@ -21,3 +21,7 @@
 ## 0.5.0
 
 - Add per-account opt-in switching, snapshot restoration, guarded retries and versioned global defaults for new threads.
+
+## 0.6.0
+
+- Add menu bar actions, snapshot and retry previews plus opt-in rate-limit checks. Show only returned usage windows.

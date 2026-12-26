@@ -49,6 +49,15 @@
           [pro], key: "unbound", rules: rules, profiles: [preset], models: [m], retry: true
         ).isEmpty)
       print("PASS: switch, restore, snapshot protection, locks and unknown accounts")
+      let quotas = Allowance.parse([
+        "rateLimits": [
+          "primary": ["windowDurationMins": 300, "usedPercent": 37],
+          "secondary": ["windowDurationMins": 10080, "usedPercent": 105],
+        ]
+      ])
+      precondition(quotas.count == 1 && quotas.first?.left == 63)
+      precondition(Allowance.parse([:]).isEmpty)
+      print("PASS: rate limit parsing and invalid windows")
       print("PASS: filters, dates and preview")
       if CommandLine.arguments.contains("--integration") {
         do { try integration() } catch {

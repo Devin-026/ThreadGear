@@ -1,0 +1,118 @@
+import SwiftUI
+
+struct Allowance: Identifiable {
+  let id: String, minutes: Int, left: Int, reset: Date?
+  static func parse(_ r: Object) -> [Self] {
+    guard let d = r["rateLimits"] as? Object else { return [] }
+    return ["primary", "secondary"].compactMap { k in
+      guard let q = d[k] as? Object, let m = q["windowDurationMins"] as? Int, m > 0,
+        let used = q["usedPercent"] as? Int, (0...100).contains(used)
+      else { return nil }
+      return Self(
+        id: k, minutes: m, left: 100 - used,
+        reset: (q["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:)))
+    }
+  }
+  var label: String {
+    let window =
+      minutes % 1440 == 0
+      ? String(minutes / 1440) + "d"
+      : minutes % 60 == 0 ? String(minutes / 60) + "h" : String(minutes) + "m"
+    return window + "  ·  " + String(left) + "%"
+      + (reset.map { "  ↻ " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "")
+  }
+}
+struct Shortcut: Identifiable {
+  var id = UUID(); var action: String, preset: Profile?
+}
+extension Store {
+  func quota() {
+    guard !writing, !busy, !checking, !identity.key.isEmpty else { return }
+    let id = identity
+    checking = true
+    Task {
+      defer { checking = false }
+      do {
+        let result = try await Task.detached { () -> ([Allowance], String) in
+          let client = try Service(home)
+          defer { client.close() }
+          try client.verify(id, dir: home)
+          let data = try client.call("account/rateLimits/read")
+          let values = Allowance.parse(data)
+          guard !values.isEmpty else { throw Failure("Quota unavailable") }
+          return (values, (data["rateLimits"] as? Object)?["planType"] as? String ?? "")
+        }.value
+        guard Identity.read().key == id.key, identity.key == id.key else { return }
+        windows = result.0
+        quotaPlan = result.1
+        quotaNote = Date().formatted(date: .omitted, time: .shortened)
+      } catch {
+        windows = []
+        quotaPlan = ""
+        quotaNote = "额度不可用"
+      }
+      lastQuota = Date()
+    }
+  }
+}
+struct MenuContent: View {
+  @ObservedObject var s: Store
+  @Environment(\.openWindow) var open
+  func launch(_ action: String = "", _ preset: Profile? = nil) {
+    if !action.isEmpty { s.shortcut = Shortcut(action: action, preset: preset) }
+    open(id: "main")
+    NSApp.activate(ignoringOtherApps: true)
+  }
+  var body: some View {
+    Text(s.label)
+    Text(!s.quotaPlan.isEmpty ? s.quotaPlan : s.identity.plan.isEmpty ? "套餐待核实" : s.identity.plan)
+    if !s.windows.isEmpty { Text("剩余额度 · " + s.quotaNote) }
+    ForEach(s.windows) { q in Text(q.label) }
+    if s.windows.isEmpty && !s.quotaNote.isEmpty { Text(s.quotaNote) }
+    Button(s.checking ? "查询中…" : "查询 Codex 额度") { s.quota() }.disabled(
+      s.identity.key.isEmpty || s.busy || s.checking || s.writing)
+    Toggle("每 15 分钟查询额度", isOn: $s.monitor)
+    Divider()
+    Group {
+      Menu("预览预设") {
+        ForEach(s.profiles) { p in Button(p.name) { launch("preset", p) } }
+      }
+      Button("预览关闭所有 Fast") { launch("normal") }
+      Button("恢复账号快照…") { launch("snapshot") }.disabled(
+        s.sync.saved[s.identity.key]?.isEmpty != false)
+      Button("待同步 · " + String(s.sync.waiting.count)) { launch("pending") }.disabled(
+        s.sync.waiting.isEmpty)
+    }.disabled(s.writing || s.editing || s.busy || s.scan == nil)
+    Toggle("暂停自动同步", isOn: $s.paused)
+    Divider()
+    Button("打开管理窗口") { launch() }
+    Button("重新扫描") { s.refresh() }.disabled(s.busy || s.writing || s.editing)
+    Button("退出管理器") { NSApp.terminate(nil) }.keyboardShortcut("q").disabled(s.writing)
+  }
+}
+extension Main {
+  func consume() {
+    guard let cmd = s.shortcut else { return }
+    s.shortcut = nil
+    useRule = false
+    armed = false
+    onlySnapshot = false
+    var list = all.filter { $0.interactive && !$0.archived && $0.parent.isEmpty }
+    switch cmd.action {
+    case "preset": if let p = cmd.preset { draft = p }
+    case "normal":
+      draft = Profile(name: "关闭 Fast", speed: "Normal")
+      list = list.filter { $0.speed == "Fast" }
+    case "pending":
+      list = list.filter { s.sync.waiting[$0.id] != nil }
+      useRule = true
+    case "snapshot":
+      onlySnapshot = true
+      list = list.filter { s.sync.saved[s.identity.key]?[$0.id] != nil }
+    default: return
+    }
+    selection = Set(list.map(\.id))
+    selectedOnly = true
+    if !list.isEmpty { preview = true } else { s.notice = "没有匹配的对话" }
+  }
+}

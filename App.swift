@@ -82,6 +82,15 @@ struct Profile: Codable, Identifiable {
   {
     didSet { UserDefaults.standard.set(try? JSONEncoder().encode(sync), forKey: "syncState") }
   }
+  @Published var shortcut: Shortcut?
+  @Published var windows = [Allowance]()
+  @Published var checking = false
+  @Published var monitor = UserDefaults.standard.bool(forKey: "monitor") {
+    didSet { UserDefaults.standard.set(monitor, forKey: "monitor") }
+  }
+  @Published var quotaNote = ""
+  @Published var quotaPlan = ""
+  var lastQuota = Date.distantPast
   @Published var scan: Scan?
   @Published var identity = Identity()
   @Published var rules =
@@ -109,6 +118,12 @@ struct Profile: Codable, Identifiable {
     if !identity.key.isEmpty && identity.key != next.key {
       sync.last = ""
       sync.waiting = [:]
+    }
+    if next.key != identity.key {
+      windows = []
+      quotaNote = ""
+      quotaPlan = ""
+      lastQuota = .distantPast
     }
     identity = next
     busy = true
@@ -139,16 +154,7 @@ struct Manager: App {
       }
     }.defaultSize(width: 1160, height: 720)
     MenuBarExtra("Codex Profile Manager", systemImage: "slider.horizontal.3") {
-      Text(store.label)
-      Text(store.identity.plan.isEmpty ? "套餐待核实" : store.identity.plan)
-      Toggle("暂停自动同步", isOn: $store.paused)
-      Button("打开管理窗口") {
-        open(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
-      }
-      Button("重新扫描") { store.refresh() }.disabled(store.busy)
-      Divider()
-      Button("退出管理器") { NSApp.terminate(nil) }.keyboardShortcut("q")
+      MenuContent(s: store)
     }
   }
 }
@@ -166,7 +172,16 @@ struct Main: View {
   @State var history = false
   @State var editRule = false
   @State var useRule = false
-  func target(_ r: Row) -> Profile? { useRule ? s.resolve(r) : draft }
+  @State var onlySnapshot = false
+  func target(_ r: Row) -> Profile? {
+    if onlySnapshot {
+      guard let v = s.sync.saved[s.identity.key]?[r.id] else { return nil }
+      return Profile(
+        name: "快照", model: v.model, effort: v.effort,
+        speed: v.tier == "priority" ? "Fast" : "Normal")
+    }
+    return useRule ? s.resolve(r) : draft
+  }
   func explain(_ r: Row) -> String {
     if s.rules.locked.contains(r.id) { return "已锁定" }
     if r.archived || !r.parent.isEmpty { return "仅查看" }
@@ -334,7 +349,14 @@ struct Main: View {
           automatic: s.sync.enabled.contains(s.identity.key),
           global: s.sync.global.contains(s.identity.key))
       }
-      .sheet(isPresented: $preview) { previewView }
+      .onChange(of: s.shortcut?.id, initial: true) { _, _ in consume() }
+      .sheet(
+        isPresented: $preview,
+        onDismiss: {
+          onlySnapshot = false
+          armed = false
+        }
+      ) { previewView }
       .confirmationDialog("删除本地预设？", isPresented: $confirm) {
         Button("删除", role: .destructive) {
           s.rules.remove(draft.id)
@@ -463,7 +485,7 @@ struct Main: View {
   }
   var previewView: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text((useRule ? "账号规则" : draft.name) + " · 差异预览").font(.title2.bold())
+      Text((onlySnapshot ? "快照" : useRule ? "账号规则" : draft.name) + " · 差异预览").font(.title2.bold())
       Text("仅处理未归档、原值明确且兼容的对话。备份含敏感数据，仅保存在本机。忙碌或冲突时跳过。")
       applyBar.onDisappear { armed = false }
       List(chosen) { r in

@@ -1,7 +1,7 @@
 # Codex Profile Manager
 
 **Preview changes across Codex conversations from the macOS menu bar.**  
-[中文说明](#中文说明) · SwiftUI · Local only · Preview and apply · v0.5.0
+[中文说明](#中文说明) · SwiftUI · Local only · Preview and apply · v0.6.0
 
 Switching between plans and wondering which old threads still use Fast mode? Filter by project or model, select a group of conversations, and compare a saved preset against each thread’s last known settings.
 
@@ -66,3 +66,5 @@ Run `bash test.sh` for unit tests or `bash test.sh --integration` to exercise an
 Bind your original account first. In 账号规则 select restore, enable automation and save while the original settings are still available. Then bind a lower-usage preset on the other account. Each account opts in separately. Snapshot tracking happens while the app runs. Newly observed conversations use the relevant project rule or the account default. Unknown settings remain untouched. A busy item can be retried after 15 minutes if its original values still match. Pause automation from the menu bar.
 
 「同步全局默认值」需要单独勾选。它会通过 Codex 配置接口更改共享 config.toml 中已有的三个默认值，可能影响其他客户端。未绑定账号不触发操作，也不会自动撤销共享默认值。仅同步对话时，新对话需要先产生可核对的设置记录。切换账号前请先为原账号建立快照。账号识别和在线额度取决于本机客户端与登录方式。
+
+The menu bar has shortcuts for presets, disabling Fast, saved snapshots and pending threads. Each opens a preview. Remaining quota is optional and comes from Codex account/rateLimits/read. Refresh manually or opt into 15-minute checks. A missing response means unavailable.

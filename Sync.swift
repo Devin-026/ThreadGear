@@ -125,11 +125,18 @@ extension Store {
       return
     }
     guard !now.key.isEmpty else {
+      windows = []
+      quotaPlan = ""
+      quotaNote = ""
       identity = now
       return
     }
     if now.key != identity.key {
       refresh()
+      return
+    }
+    if monitor && Date().timeIntervalSince(lastQuota) > 900 {
+      quota()
       return
     }
     guard sync.enabled.contains(now.key), !paused else { return }
