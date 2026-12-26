@@ -18,6 +18,8 @@ record Change(string Id, string Fingerprint, Values Before, Values After)
 record Batch(string AccountKey, DateTimeOffset Date, List<Change> Items)
 {
     public string Result { get; set; } = "prepared";
+    public DateTimeOffset? RetryOf { get; set; }
+    public bool IsUndo { get; set; }
     public string? BackupDay { get; set; }
     public string? DatabaseKey { get; set; }
     public bool CleanupPending { get; set; }
@@ -25,7 +27,7 @@ record Batch(string AccountKey, DateTimeOffset Date, List<Change> Items)
         .Where(c => c.Status == "verified" && !locked.Contains(c.Id)).Select(c => c.Reverse()).ToList();
     public IEnumerable<Change> Undo() => Items.AsEnumerable().Reverse()
         .Where(c => c.Status is "verified" or "uncertain" or "sent").Select(c => c.Reverse());
-    public static IEnumerable<Batch> History(string root, string key)
+    public static IEnumerable<Batch> History(string root, string? key)
     {
         if (key == "" || !Directory.Exists(root)) yield break;
         foreach (var dir in Directory.EnumerateDirectories(root))
@@ -34,8 +36,50 @@ record Batch(string AccountKey, DateTimeOffset Date, List<Change> Items)
             Batch? b;
             try { b = JsonSerializer.Deserialize<Batch>(File.ReadAllBytes(Path.Combine(dir, "batch.json"))); }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { continue; }
-            if (b?.AccountKey == key && b.Items != null) yield return b;
+            if (b != null && (key == null || b.AccountKey == key) && b.Items != null) yield return b;
         }
+    }
+}
+
+// Recheck only the fields the original request changed. A retry, in contrast,
+// requires the complete original tuple, identity, fingerprint and capabilities.
+enum CurrentResult { Matches, Overridden, Busy, Conflict, Review, Other }
+
+static class FollowUp
+{
+    public static CurrentResult Check(this Change c, Item? row)
+    {
+        if (row is not { Eligible: true } || row.Id != c.Id) return CurrentResult.Review;
+        if (c.Status is not ("busy" or "verified"))
+            return c.Status switch
+            {
+                "conflict" => CurrentResult.Conflict,
+                "sent" or "uncertain" or "planned" => CurrentResult.Review,
+                _ => CurrentResult.Other
+            };
+        var live = row.Current;
+        if ((c.Before.Model == c.After.Model || live.Model == c.After.Model) &&
+            (c.Before.Effort == c.After.Effort || live.Effort == c.After.Effort) &&
+            (c.Before.Tier == c.After.Tier || live.Tier == c.After.Tier)) return CurrentResult.Matches;
+        if (c.Status == "verified") return CurrentResult.Overridden;
+        return live == c.Before ? CurrentResult.Busy : CurrentResult.Conflict;
+    }
+
+    public static List<Change> Retry(this Batch b, Listing scan, HashSet<string> locked, string dbKey)
+    {
+        if (!scan.CanWrite || string.IsNullOrEmpty(b.AccountKey) || b.AccountKey != scan.Login.Key ||
+            b.DatabaseKey != dbKey) return [];
+        var result = new List<Change>();
+        foreach (var c in b.Items)
+        {
+            var row = scan.Items.FirstOrDefault(r => r.Id == c.Id);
+            if (row is not { Eligible: true } || row.Locked || locked.Contains(c.Id) ||
+                row.Fingerprint != c.Fingerprint || row.Current != c.Before ||
+                c.Check(row) is not (CurrentResult.Busy or CurrentResult.Overridden) ||
+                !c.Before.Allowed(scan.Models) || !c.After.Allowed(scan.Models)) continue;
+            result.Add(new(c.Id, c.Fingerprint, c.Before, c.After));
+        }
+        return result;
     }
 }
 
@@ -77,7 +121,7 @@ sealed class Service : IService
         try
         {
             process.BeginErrorReadLine();
-            Call("initialize", new { clientInfo = new { name = "threadgear", version = "1.3.0" },
+            Call("initialize", new { clientInfo = new { name = "threadgear", version = "1.4.0" },
                 capabilities = new { experimentalApi = true } });
             Send(new { method = "initialized" });
         }
@@ -171,7 +215,7 @@ sealed class Engine(string home, string root, Account account, Func<IService> op
         return row is { Eligible: true } && row.Fingerprint == change.Fingerprint && row.Current == expected;
     }
 
-    public Batch Run(List<Change> items, HashSet<string> locked)
+    public Batch Run(List<Change> items, HashSet<string> locked, DateTimeOffset? retryOf = null, bool undo = false)
     {
         if (account.Key == "" || items.Count == 0 || items.Select(c => c.Id).Distinct().Count() != items.Count ||
             items.Any(c => !Guid.TryParseExact(c.Id, "D", out _) || locked.Contains(c.Id) ||
@@ -180,9 +224,19 @@ sealed class Engine(string home, string root, Account account, Func<IService> op
         using var guard = File.Open(Path.Combine(root, "engine.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         using var db = new Store(home);
         if (!db.Compatible()) throw new InvalidOperationException("Unsupported schema");
+        if (retryOf != null)
+        {
+            string key = DailyBackup.DatabaseKey(home);
+            var previous = Batch.History(root, null).Where(b => b.DatabaseKey == key)
+                .OrderByDescending(b => b.Date).FirstOrDefault();
+            if (previous == null || previous.AccountKey != account.Key || previous.Date != retryOf)
+                throw new InvalidOperationException("More recent batch found");
+            var allowed = previous.Retry(db.Read(subset: items.Select(c => c.Id).ToHashSet()), locked, key);
+            if (!items.All(c => allowed.Contains(c))) throw new InvalidOperationException("Stale retry");
+        }
         var folder = Path.Combine(root, Guid.NewGuid().ToString());
         Directory.CreateDirectory(folder);
-        var batch = new Batch(account.Key, DateTimeOffset.Now, items) { DatabaseKey = DailyBackup.DatabaseKey(home) };
+        var batch = new Batch(account.Key, DateTimeOffset.Now, items) { DatabaseKey = DailyBackup.DatabaseKey(home), RetryOf = retryOf, IsUndo = undo };
         void Save() => Local.Save(Path.Combine(folder, "batch.json"), batch);
         Save();
         var sent = new List<Change>();

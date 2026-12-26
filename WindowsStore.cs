@@ -251,7 +251,7 @@ sealed class Store : IDisposable
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
     }
 
-    public Listing Read(string? only = null)
+    public Listing Read(string? only = null, HashSet<string>? subset = null)
     {
         var names = new Dictionary<string, string>();
         var edges = new Dictionary<string, string>();
@@ -292,6 +292,7 @@ sealed class Store : IDisposable
             while (r.Read())
             {
                 string id = Field("id"), parent = Field("attached_thread_parent_id"), cwd = Field("cwd");
+                if (subset != null && !subset.Contains(id)) continue;
                 if (parent == "") parent = edges.GetValueOrDefault(id, "");
                 if (!string.IsNullOrWhiteSpace(Field("name"))) names[id] = Field("name");
                 string pid = assignments[id].Text("projectId");

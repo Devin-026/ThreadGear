@@ -152,9 +152,15 @@ public partial class ManagerWindow
         if (!File.Exists(System.IO.Path.Combine("win-test", "preview.png"))) throw new Exception("Missing preview");
         var completed = Plan().changes;
         foreach (var change in completed) change.Status = "verified";
-        lastBatch = new Batch(scan.Login.Key, DateTimeOffset.Now, completed);
+        var original = scan;
+        lastBatch = new Batch(scan.Login.Key, DateTimeOffset.Now, completed) { DatabaseKey = DailyBackup.DatabaseKey(Local.Home) };
         UpdateUndo();
-        if (UndoLast.Visibility != Visibility.Visible || (string)UndoLast.Content != "Undo 3")
+        if (RetryLast.Visibility != Visibility.Visible || (string)RetryLast.Content != "Retry 3")
+            throw new Exception("Overwritten result missing retry");
+        scan = scan with { Items = scan.Items.Select(x => completed.FirstOrDefault(c => c.Id == x.Id) is { } c
+            ? x with { Current = c.After } : x).ToList() };
+        UpdateUndo();
+        if (RetryLast.Visibility != Visibility.Collapsed || UndoLast.Visibility != Visibility.Visible || (string)UndoLast.Content != "Undo 3")
             throw new Exception("Missing quick undo");
         prefs.Locked.Add(completed[0].Id);
         UpdateUndo();
@@ -163,6 +169,8 @@ public partial class ManagerWindow
         lastBatch = lastBatch with { AccountKey = "OTHER" };
         UpdateUndo();
         if (UndoLast.Visibility != Visibility.Collapsed || lastBatch != null) throw new Exception("Cross-account undo");
+        scan = original;
+        Filter();
         Click(Guide);
         Click(Next);
         Click(Back);

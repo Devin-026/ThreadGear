@@ -93,6 +93,21 @@ static class Checks
         Require(a.Current.With(new("test", Effort: "medium")) == Initial with { Effort = "medium" } &&
             a.Current.With(new("test", Model: "m")) == Initial with { Model = "m" } &&
             Target.With(new("test", Speed: "Normal")) == Target with { Tier = "default" }, "independent controls");
+        var speed = new Change(one, a.Fingerprint, Initial, Initial with { Tier = "priority" }) { Status = "verified" };
+        string key = DailyBackup.DatabaseKey(home);
+        var observed = new Batch(Login.Key, DateTimeOffset.Now, [speed]) { DatabaseKey = key };
+        var live = new Listing([a], [new(Initial.Model, ["low"], true)], true, Login);
+        Require(speed.Check(a) == CurrentResult.Overridden && observed.Retry(live, [], key).Single().Status == "planned",
+            "restored Normal after verified Fast, safe retry available");
+        Require(speed.Check(a with { Current = Target }) == CurrentResult.Matches && speed.Check(null) == CurrentResult.Review,
+            "speed comparison ignores model upgrades, missing state stays unknown");
+        Require(observed.Retry(live, [one], key).Count == 0 && observed.Retry(live, [], "other").Count == 0 &&
+            observed.Retry(live with { Login = new("other") }, [], key).Count == 0 &&
+            observed.Retry(live with { Items = [a with { Current = Initial with { Effort = "high" } }] }, [], key).Count == 0,
+            "locks, directory, login and unrelated edits block retries");
+        speed.Status = "busy";
+        Require(speed.Check(a) == CurrentResult.Busy && observed.Retry(live, [], key).Count == 1 &&
+            observed.Retry(live with { Items = [a with { Current = Target }] }, [], key).Count == 0, "busy retries only if still needed");
         var log = Path.Combine(home, "history");
         bool fail = false, busy = false;
         var today = DateOnly.FromDateTime(DateTime.Now);

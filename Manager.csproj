@@ -6,8 +6,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <EnableDefaultItems>false</EnableDefaultItems>
     <Nullable>enable</Nullable>
-    <AssemblyName>ThreadGear-1.3.0-windows-x64</AssemblyName>
-    <Version>1.3.0</Version>
+    <AssemblyName>ThreadGear-1.4.0-windows-x64</AssemblyName>
+    <Version>1.4.0</Version>
     <Product>ThreadGear</Product>
     <RootNamespace>ThreadGear</RootNamespace>
     <Title>ThreadGear</Title>

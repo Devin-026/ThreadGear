@@ -7,7 +7,7 @@ dotnet .build/checks/bin/Checks/release/Checks.dll
 if ($LASTEXITCODE) { throw 'Core tests failed' }
 dotnet publish Manager.csproj -c Release -r win-x64 --self-contained true -o dist
 if ($LASTEXITCODE) { throw 'Publish failed' }
-$exe = Get-Item 'dist/ThreadGear-1.3.0-windows-x64.exe'
+$exe = Get-Item 'dist/ThreadGear-1.4.0-windows-x64.exe'
 if (Test-Path 'ui-error.txt') { Remove-Item 'ui-error.txt' }
 $process = Start-Process -FilePath $exe.FullName -ArgumentList '--ui-test' -PassThru -WorkingDirectory $PSScriptRoot
 if (!$process.WaitForExit(90000)) {

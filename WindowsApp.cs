@@ -68,6 +68,8 @@ public partial class ManagerWindow : Window
         SwitchLanguage.Click += (_, _) => ChangeLanguage();
         Refresh.Click += async (_, _) => await Reload();
         History.Click += (_, _) => ShowHistory();
+        RetryLast.Click += async (_, _) => await RetryLastBatch();
+        Activated += async (_, _) => { if (IsLoaded) await Recheck(); };
         UndoLast.Click += async (_, _) => { if (lastBatch is { } b) await UndoVerified(b); };
         Projects.SelectionChanged += (_, _) => Filter();
         Scope.SelectionChanged += (_, _) => Filter();
@@ -89,6 +91,7 @@ public partial class ManagerWindow : Window
         {
             if (busy || dialog || Tour.IsVisible || !IsEnabled) return;
             if (scan.Login.Key != Account.Read(Local.Home).Key) await Reload();
+            else if (DateTimeOffset.Now < watchUntil) await Recheck();
         };
         Loaded += async (_, _) =>
         {
@@ -159,11 +162,17 @@ public partial class ManagerWindow : Window
             var home = Local.Home;
             scan = await Task.Run(() => { using var store = new Store(home); return store.Read(); });
             foreach (var item in scan.Items) item.Locked = prefs.Locked.Contains(item.Id);
+            checkFailed = false;
+            var dbKey = DailyBackup.DatabaseKey(home);
+            var current = Batch.History(historyRoot, scan.Login.Key).Where(b => b.DatabaseKey == dbKey)
+                .OrderByDescending(b => b.Date).FirstOrDefault();
+            lastBatch = current;
         }
         catch { scan = new([], [], false, new()); failed = true; }
         finally { Block(false); }
         Populate();
         Status(failed);
+        if (!failed && scan.CanWrite && lastBatch?.Result is ("verified" or "skipped")) ShowCurrent();
     }
     void Populate(Preset? draft = null)
     {
