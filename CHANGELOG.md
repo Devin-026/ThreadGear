@@ -38,3 +38,5 @@
 
 - Add a seven-step macOS spotlight tour with English and Chinese, keyboard navigation, skip and replay.
 - Replace the application, sidebar and menu bar icons with an orbital switch. Use the same source artwork for Windows.
+- Introduce the Windows x64 portable preview with manual batch updates through the official CLI, local preset linking, locks, history, backups and restore.
+- Test the shipped Windows executable with synthetic data, both languages and the minimum window size. Add offline .NET engine tests for compressed sessions, busy writers, stale data, WAL and rollback.
