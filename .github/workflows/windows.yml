@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['*.cs', '*.csproj', 'windows-build.ps1']
+    paths: ['*.cs', '*.csproj', '*.xaml', '*.ico', 'windows-build.ps1']
 
 permissions:
   contents: read
@@ -25,12 +25,12 @@ jobs:
         run: ./windows-build.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Codex-Profile-Manager-Windows-x64
-          path: dist/*.exe
+          name: ThreadGear-Windows-x64
+          path: dist/ThreadGear-*-windows-x64.exe
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: Windows-UI-test
+          name: ThreadGear-Windows-UI
           path: win-test/*.png
           retention-days: 3
