@@ -95,6 +95,8 @@ static class Checks
             Target.With(new("test", Speed: "Normal")) == Target with { Tier = "default" }, "independent controls");
         var log = Path.Combine(home, "history");
         bool fail = false, busy = false;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var snapshot = new DailyBackup(log, home, today);
         var engine = new Engine(home, log, Login, () => new Fake(() => Read(one).Current, c =>
         {
             cmd.Parameters.Clear();
@@ -107,20 +109,54 @@ static class Checks
         }, busy));
         Change Plan() => new(one, a.Fingerprint, Initial, Target);
         busy = true;
-        Require(engine.Run([Plan()], []).Items[0].Status == "busy", "busy writer skipped");
+        Require(engine.Run([Plan()], []).Items[0].Status == "busy" && !Directory.Exists(snapshot.Folder),
+            "busy writer skipped without a new backup");
         busy = false;
         var result = engine.Run([Plan()], []);
-        Require(result.Result == "verified" && Read(one).Current == Target, "verified apply");
+        Require(result.Result == "verified" && result.BackupDay == snapshot.Day && Read(one).Current == Target,
+            "verified apply after first snapshot");
         Require(engine.Run([Plan()], []).Items[0].Status == "conflict", "stale plan skipped");
-        Require(engine.Run(result.Undo().ToList(), []).Result == "verified" && Read(one).Current == Initial, "undo");
+        Require(result.VerifiedUndo([one]).Count == 0 &&
+            engine.Run(result.VerifiedUndo([]), []).Result == "verified" && Read(one).Current == Initial,
+            "one-click undo respects locks");
         fail = true;
         Require(engine.Run([Plan()], []).Items[0].Status == "reverted" && Read(one).Current == Initial, "compensate after failure");
         Require(Batch.History(log, Login.Key).Count() == 5 && !Batch.History(log, "other").Any(), "account-scoped history");
-        foreach (var folder in Directory.EnumerateDirectories(log))
+        using (var backup = new Store(snapshot.Folder))
+            Require(backup.Read().Items.Count == 3 && backup.Read(one).Items.Single().Current == Initial with { Tier = "" }
+                && result.Items.Single().Before.Tier == Initial.Tier, "WAL snapshot plus speed from the settings log");
+        var logs = Directory.GetFiles(log, "batch.json", SearchOption.AllDirectories);
+        Require(logs.Length == 5 && !snapshot.Ensure(store) &&
+            Directory.GetFiles(log, "state_5.sqlite", SearchOption.AllDirectories).Length == 1 &&
+            logs.All(file => !File.ReadAllText(file).Contains("private opening message") &&
+                !File.ReadAllText(file).Contains("Sidebar") && !File.ReadAllText(file).Contains("Label")),
+            "multiple compact batches share one snapshot");
+        var privateFile = Path.Combine(Path.GetDirectoryName(logs[0])!, "state_5.sqlite");
+        File.WriteAllText(privateFile, "previous version");
+        var filename = Path.Combine(snapshot.Folder, "state_5.sqlite");
+        var originalDb = File.ReadAllBytes(filename);
+        var corrupt = originalDb.ToArray();
+        corrupt[200] ^= 1;
+        File.WriteAllBytes(filename, corrupt);
+        fail = false;
+        Require(engine.Run([Plan()], []).Result == "backup failed" && Read(one).Current == Initial &&
+            File.ReadAllBytes(filename).SequenceEqual(corrupt), "corruption blocks writes without replacing the backup");
+        File.WriteAllBytes(filename, originalDb);
+        var parent = Path.GetDirectoryName(snapshot.Folder)!;
+        var userDir = Directory.CreateDirectory(Path.Combine(parent, "2000-01-01")).FullName;
+        File.WriteAllText(Path.Combine(userDir, "state_5.sqlite"), "other");
+        for (int offset = 1; offset <= 8; ++offset)
         {
-            using var backup = new Store(folder);
-            if (backup.Read().Items.Count != 3) throw new Exception("Incomplete WAL backup");
+            var future = new DailyBackup(log, home, today.AddDays(offset));
+            if (!future.Ensure(store) || future.Ensure(store)) throw new Exception("Duplicate daily snapshot");
+            future.Prune();
+            if (Directory.Exists(snapshot.Folder) != (offset < 7)) throw new Exception("Wrong retention boundary");
         }
+        Require(Directory.GetFiles(parent, "snapshot.json", SearchOption.AllDirectories).Length == 7 &&
+            File.Exists(privateFile) && File.Exists(Path.Combine(userDir, "state_5.sqlite")) &&
+            Batch.History(log, Login.Key).Count() == 6 && Batch.History(log, Login.Key).Any(b => b.VerifiedUndo([]).Any()),
+            "seven calendar days, logs, legacy backups and unrelated files preserved");
+        Require(DailyBackup.DatabaseKey(home) != DailyBackup.DatabaseKey(dir), "different CODEX_HOME uses separate snapshots");
         Exec("INSERT INTO _sqlx_migrations VALUES(65,1)");
         Require(!store.Compatible(), "WAL backup and unknown schema protection");
     }

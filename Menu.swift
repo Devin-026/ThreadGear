@@ -114,7 +114,6 @@ extension Main {
       return
     }
     useRule = false
-    armed = false
     onlySnapshot = false
     var list = all.filter { $0.interactive && !$0.archived && $0.parent.isEmpty }
     switch cmd.action {

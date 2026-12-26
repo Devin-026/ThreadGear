@@ -49,16 +49,19 @@ final class Database {
   }
   func backup(_ target: URL) throws {
     var dest: OpaquePointer?
+    defer { sqlite3_close(dest) }
     guard !FileManager.default.fileExists(atPath: target.path),
       sqlite3_open(target.path, &dest) == SQLITE_OK
     else { throw Failure("Cannot create backup") }
-    defer { sqlite3_close(dest) }
     guard let b = sqlite3_backup_init(dest, "main", db, "main") else {
       throw Failure("Backup initialization failed")
     }
     let result = sqlite3_backup_step(b, -1)
     let done = sqlite3_backup_finish(b)
     guard result == SQLITE_DONE, done == SQLITE_OK else { throw Failure("Backup incomplete") }
+    // Only change journal mode on the private destination, never on the live connection.
+    guard sqlite3_exec(dest, "PRAGMA journal_mode=DELETE", nil, nil, nil) == SQLITE_OK
+    else { throw Failure("Cannot finalize snapshot") }
     var check: OpaquePointer?
     defer { sqlite3_finalize(check) }
     guard sqlite3_prepare_v2(dest, "PRAGMA integrity_check", -1, &check, nil) == SQLITE_OK,

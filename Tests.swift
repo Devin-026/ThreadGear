@@ -14,6 +14,19 @@
       precondition(upgraded.path == legacy.path && Batch.history(upgraded).first?.id == batch.id)
       precondition(!FileManager.default.fileExists(atPath: support.appendingPathComponent("ThreadGear").path))
       print("PASS: ThreadGear fresh install and legacy backup discovery")
+      var verified = Change(id: "test", before: Values("m", "high", "priority"), after: Values("m", "low", "default"))
+      verified.state = "verified"
+      var busy = verified
+      busy.id = "busy"
+      busy.state = "busy"
+      let partial = Batch(key: "demo", changes: [verified, busy])
+      precondition(partial.verifiedUndo.count == 1 && partial.verifiedUndo.first?.before == verified.after &&
+        partial.verifiedUndo.first?.after == verified.before)
+      var syncAfterUndo = SyncState()
+      syncAfterUndo.last = "demo"
+      syncAfterUndo.completed(partial, retryBusy: false)
+      precondition(syncAfterUndo.waiting.isEmpty)
+      print("PASS: undo includes only verified changes and never queues busy items")
       let a = Row(
         id: "1", title: "A", parent: "Parent", model: "m", effort: "high", speed: "Fast", note: "",
         project: "P", pid: "p", interactive: true, archived: false, pinned: true, updated: 100)

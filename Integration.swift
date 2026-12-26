@@ -54,11 +54,16 @@
     }
     let busy = try runner.execute([first])
     print("occupied", busy.summary, busy.changes[0].state, meta["source"] ?? "")
-    guard busy.changes[0].state == "busy" else { throw Failure("Busy test failed") }
+    let daily = DailyBackup(root: root, source: dir)
+    let fm = FileManager.default
+    guard busy.changes[0].state == "busy", busy.backupDay == nil,
+      !fm.fileExists(atPath: daily.directory.path) else { throw Failure("Busy test failed") }
     setup.close()
     let result = try runner.execute([first, second])
     print("apply", result.summary, result.changes.map { $0.state })
-    guard result.applied == 2 else { throw Failure("Application failed") }
+    guard result.applied == 2, result.backupDay == daily.day,
+      !fm.fileExists(atPath: root.appendingPathComponent(result.id + "/state_5.sqlite").path)
+    else { throw Failure("Application or daily backup failed") }
     let updated = try Scan.read(dir)
     guard updated.items.first(where: { $0.id == one })?.speed == "Fast" else {
       throw Failure("Native post-write read failed")
@@ -66,13 +71,13 @@
     print("PASS: native scanner")
     let conflict = try runner.execute([first])
     precondition(conflict.applied == 0)
-    let back = try runner.execute(result.undo)
+    let back = try runner.execute(result.verifiedUndo)
     print("restore", back.summary)
     guard back.applied == 2, try db.metadata(one) == meta,
       try Data(contentsOf: file).starts(with: bytes), Batch.history(root).count == 4
     else { throw Failure("Restore or log check failed") }
-    let backup = try Database(root.appendingPathComponent(result.id))
-    guard try backup.metadata(one) == meta else { throw Failure("Backup mismatch") }
+    guard back.backupDay == result.backupDay, try Database(daily.directory).metadata(one) == meta,
+      try !daily.ensure(db) else { throw Failure("Backup mismatch") }
     var broken = runner
     broken.failAfterFirst = true
     let aborted = try broken.execute([first, second])
@@ -91,6 +96,54 @@
     else { throw Failure("Defaults restore mismatch") }
     print("PASS: global version check, new thread defaults, full TOML restore")
     print("PASS: compensated after simulated interruption")
+    try checkDailyBackups(db, runner: runner, change: first, daily: daily)
     print("PASS: real Codex, busy, update, stale selection, rollback, WAL, history prefix")
+  }
+
+  private func checkDailyBackups(_ db: Database, runner: Engine, change: Change, daily: DailyBackup) throws {
+    let fm = FileManager.default
+    let root = runner.root
+    let logs = Batch.history(root)
+    guard logs.count == 7, logs.allSatisfy({ log in
+      let files = try? fm.contentsOfDirectory(atPath: root.appendingPathComponent(log.id).path)
+      return files == ["batch.json"]
+    }) else { throw Failure("Unexpected log contents") }
+    let legacy = root.appendingPathComponent(logs[0].id + "/state_5.sqlite")
+    try Data("legacy".utf8).write(to: legacy)
+    let dbFile = daily.directory.appendingPathComponent("state_5.sqlite")
+    let saved = try Data(contentsOf: dbFile)
+    var damaged = saved
+    damaged[200] ^= 1
+    try damaged.write(to: dbFile)
+    let blocked = try runner.execute([change])
+    guard blocked.result == "backup failed", blocked.applied == 0,
+      try db.metadata(change.id)?["model"] == change.before.model,
+      try Data(contentsOf: dbFile) == damaged
+    else { throw Failure("A damaged snapshot must block writes") }
+    try saved.write(to: dbFile)
+    let cal = Calendar(identifier: .gregorian)
+    let today = Date()
+    let unrelated = daily.directory.deletingLastPathComponent().appendingPathComponent("2000-01-01")
+    try fm.createDirectory(at: unrelated, withIntermediateDirectories: false)
+    try Data("private".utf8).write(to: unrelated.appendingPathComponent("state_5.sqlite"))
+    let link = daily.directory.deletingLastPathComponent().appendingPathComponent("2000-01-02")
+    try fm.createSymbolicLink(at: link, withDestinationURL: unrelated)
+    for offset in 1...8 {
+      let future = DailyBackup(root: root, source: runner.dir, now: cal.date(byAdding: .day, value: offset, to: today)!)
+      guard try future.ensure(db), try !future.ensure(db) else { throw Failure("Daily deduplication") }
+      try future.prune()
+      guard fm.fileExists(atPath: daily.directory.path) == (offset < 7) else {
+        print("Unexpected snapshot", daily.day, future.day, future.cutoff,
+          (try? fm.contentsOfDirectory(atPath: daily.directory.path)) ?? [])
+        throw Failure("Day boundary")
+      }
+    }
+    let entries = try fm.contentsOfDirectory(at: daily.directory.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+    guard entries.filter({ fm.fileExists(atPath: $0.appendingPathComponent("snapshot.json").path) }).count == 7,
+      fm.fileExists(atPath: legacy.path), fm.fileExists(atPath: link.path),
+      Batch.history(root).count == logs.count + 1,
+      Batch.history(root).contains(where: { $0.verifiedUndo.count == 2 })
+    else { throw Failure("Retention must preserve logs and unrelated files") }
+    print("PASS: daily WAL snapshot, reuse, damaged backup blocks writes, 7-day rollover, logs and legacy files")
   }
 #endif

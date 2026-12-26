@@ -18,6 +18,11 @@ record Change(string Id, string Fingerprint, Values Before, Values After)
 record Batch(string AccountKey, DateTimeOffset Date, List<Change> Items)
 {
     public string Result { get; set; } = "prepared";
+    public string? BackupDay { get; set; }
+    public string? DatabaseKey { get; set; }
+    public bool CleanupPending { get; set; }
+    public List<Change> VerifiedUndo(HashSet<string> locked) => Items.AsEnumerable().Reverse()
+        .Where(c => c.Status == "verified" && !locked.Contains(c.Id)).Select(c => c.Reverse()).ToList();
     public IEnumerable<Change> Undo() => Items.AsEnumerable().Reverse()
         .Where(c => c.Status is "verified" or "uncertain" or "sent").Select(c => c.Reverse());
     public static IEnumerable<Batch> History(string root, string key)
@@ -25,6 +30,7 @@ record Batch(string AccountKey, DateTimeOffset Date, List<Change> Items)
         if (key == "" || !Directory.Exists(root)) yield break;
         foreach (var dir in Directory.EnumerateDirectories(root))
         {
+            if (Path.GetFileName(dir).StartsWith("Daily-", StringComparison.Ordinal)) continue;
             Batch? b;
             try { b = JsonSerializer.Deserialize<Batch>(File.ReadAllBytes(Path.Combine(dir, "batch.json"))); }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { continue; }
@@ -71,7 +77,7 @@ sealed class Service : IService
         try
         {
             process.BeginErrorReadLine();
-            Call("initialize", new { clientInfo = new { name = "threadgear", version = "1.2.0" },
+            Call("initialize", new { clientInfo = new { name = "threadgear", version = "1.3.0" },
                 capabilities = new { experimentalApi = true } });
             Send(new { method = "initialized" });
         }
@@ -176,8 +182,7 @@ sealed class Engine(string home, string root, Account account, Func<IService> op
         if (!db.Compatible()) throw new InvalidOperationException("Unsupported schema");
         var folder = Path.Combine(root, Guid.NewGuid().ToString());
         Directory.CreateDirectory(folder);
-        db.Backup(Path.Combine(folder, "state_5.sqlite"));
-        var batch = new Batch(account.Key, DateTimeOffset.Now, items);
+        var batch = new Batch(account.Key, DateTimeOffset.Now, items) { DatabaseKey = DailyBackup.DatabaseKey(home) };
         void Save() => Local.Save(Path.Combine(folder, "batch.json"), batch);
         Save();
         var sent = new List<Change>();
@@ -196,6 +201,18 @@ sealed class Engine(string home, string root, Account account, Func<IService> op
                     try { live = api.Settings(c.Id); }
                     catch (BusyException) { c.Status = "busy"; continue; }
                     if (live != c.Before || !Matches(db, c, c.Before)) { c.Status = "conflict"; continue; }
+                    if (batch.BackupDay == null)
+                    {
+                        var backup = new DailyBackup(root, home, DateOnly.FromDateTime(DateTime.Now));
+                        try { backup.Ensure(db); }
+                        catch { batch.Result = "backup failed"; throw; }
+                        batch.BackupDay = backup.Day;
+                        try { backup.Prune(); }
+                        catch { batch.CleanupPending = true; }
+                        try { live = api.Settings(c.Id); }
+                        catch (BusyException) { c.Status = "busy"; continue; }
+                        if (live != c.Before || !Matches(db, c, c.Before)) { c.Status = "conflict"; continue; }
+                    }
                     api.Verify(account);
                     c.Status = "sent";
                     Save();
@@ -218,7 +235,7 @@ sealed class Engine(string home, string root, Account account, Func<IService> op
         }
         catch
         {
-            batch.Result = "failed";
+            if (batch.Result != "backup failed") batch.Result = "failed";
             foreach (var c in sent.AsEnumerable().Reverse())
             {
                 c.Status = "uncertain";

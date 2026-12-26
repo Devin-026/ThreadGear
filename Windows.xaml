@@ -113,7 +113,10 @@
           </StackPanel>
           <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </DockPanel>
-        <TextBlock x:Name="Notice" Grid.Row="1" Foreground="{StaticResource Sub}" TextWrapping="Wrap" Margin="0,9,0,13"/>
+        <DockPanel Grid.Row="1" Margin="0,9,0,13">
+          <Button x:Name="UndoLast" DockPanel.Dock="Right" Visibility="Collapsed" Margin="12,0,0,0"/>
+          <TextBlock x:Name="Notice" VerticalAlignment="Center" Foreground="{StaticResource Sub}" TextWrapping="Wrap"/>
+        </DockPanel>
         <Grid Grid.Row="2" x:Name="Filters" Margin="0,0,0,13">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="142"/><ColumnDefinition Width="146"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Grid Margin="0,0,9,0">

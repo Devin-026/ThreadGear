@@ -11,6 +11,21 @@ namespace ThreadGear;
 
 public partial class ManagerWindow
 {
+    Batch? lastBatch;
+    void UpdateUndo()
+    {
+        if (lastBatch?.AccountKey != scan.Login.Key) lastBatch = null;
+        var n = lastBatch?.VerifiedUndo(prefs.Locked).Count ?? 0;
+        UndoLast.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UndoLast.Content = T($"撤销 {n} 条", $"Undo {n}");
+    }
+
+    async Task UndoVerified(Batch batch)
+    {
+        if (busy || demo || batch.AccountKey != scan.Login.Key ||
+            (batch.DatabaseKey != null && batch.DatabaseKey != DailyBackup.DatabaseKey(Local.Home))) return;
+        await ApplyChanges(scan.Login, batch.VerifiedUndo(prefs.Locked), true);
+    }
     (List<Change> changes, List<string> notes) Plan()
     {
         var changes = new List<Change>();
@@ -39,35 +54,51 @@ public partial class ManagerWindow
         "planned" => T("未处理", "Not attempted"),
         "verified" => T("已回读核实", "Verified"),
         "failed" => T("失败，请核对记录", "Failed. Review the log."),
+        "backup failed" => T("备份未通过，未写入", "Backup failed. No changes."),
         "reverted" => T("已撤销", "Reverted"),
         "skipped" => T("包含跳过项", "Skipped items"),
         _ => T("待核实", "Uncertain")
     };
-    string Summary(Batch b) => $"{b.Date.LocalDateTime:g}    {Describe(b.Result)}    {b.Items.Count(c => c.Status == "verified")}/{b.Items.Count}";
+    string Summary(Batch b) => $"{b.Date.LocalDateTime:g}    {Describe(b.Result)}    {b.Items.Count(c => c.Status == "verified")}/{b.Items.Count}"
+        + (b.CleanupPending ? T(" · 清理待重试", " · Cleanup pending") : "");
 
     async void ShowHistory()
     {
-        if (busy || demo || scan.Login.Key == "") return;
+        if (busy || demo || dialog || scan.Login.Key == "") return;
         List<Batch> logs;
-        try { logs = Batch.History(historyRoot, scan.Login.Key).OrderByDescending(x => x.Date).ToList(); }
-        catch { MessageBox.Show(this, T("无法加载备份记录。", "Cannot load history.")); return; }
-        if (logs.Count == 0) { MessageBox.Show(this, T("当前账号暂无备份。", "No backups for this account."), Title); return; }
+        string key = DailyBackup.DatabaseKey(Local.Home);
+        try { logs = Batch.History(historyRoot, scan.Login.Key).Where(b => b.DatabaseKey == null || b.DatabaseKey == key)
+            .OrderByDescending(x => x.Date).ToList(); }
+        catch { MessageBox.Show(this, T("无法加载操作记录。", "Cannot load history.")); return; }
+        if (logs.Count == 0) { MessageBox.Show(this, T("当前账号暂无操作记录。", "No history for this account."), Title); return; }
         var pick = new ComboBox { ItemsSource = logs.Select(Summary).ToList(), SelectedIndex = 0 };
         var details = new ListBox();
-        var undo = new Button { Content = T("预览恢复", "Preview restore"), Style = (Style)FindResource("Action") };
+        var undo = new Button { Style = (Style)FindResource("Action") };
+        bool ReviewNeeded(Batch b) => b.Items.Any(c => c.Status is "sent" or "uncertain");
         void Show()
         {
             var b = logs[pick.SelectedIndex];
             details.ItemsSource = b.Items.Select(c => (scan.Items.FirstOrDefault(i => i.Id == c.Id)?.Title ?? c.Id)
                 + "   ·   " + Describe(c.Status) + Environment.NewLine + c.Before.Label + "  →  " + c.After.Label).ToList();
-            undo.IsEnabled = b.Undo().Any(c => !prefs.Locked.Contains(c.Id));
+            int n = b.Undo().Count(c => !prefs.Locked.Contains(c.Id));
+            undo.Content = ReviewNeeded(b) ? T("核对恢复…", "Review…") : T($"撤销 {n} 条", $"Undo {n}");
+            undo.IsEnabled = n > 0;
         }
         pick.SelectionChanged += (_, _) => Show();
         Show();
-        var d = Dialog(T("备份记录", "History"), pick, details, undo);
+        var top = new StackPanel();
+        top.Children.Add(new TextBlock { Text = T("完整备份保留 7 天。撤销只改配置，跳过锁定或已变化的对话。",
+            "Backups last 7 days. Undo skips locked or changed threads."), Margin = new Thickness(0,0,0,8) });
+        top.Children.Add(pick);
+        var d = Dialog(T("操作记录", "History"), top, details, undo);
         undo.Click += (_, _) => d.DialogResult = true;
-        if (d.ShowDialog() == true)
+        dialog = true;
+        bool accepted;
+        try { accepted = d.ShowDialog() == true; }
+        finally { dialog = false; }
+        if (accepted)
         {
+            if (!ReviewNeeded(logs[pick.SelectedIndex])) { await UndoVerified(logs[pick.SelectedIndex]); return; }
             var changes = logs[pick.SelectedIndex].Undo().Where(c => !prefs.Locked.Contains(c.Id)).ToList();
             var text = changes.Select(c => (scan.Items.FirstOrDefault(i => i.Id == c.Id)?.Title ?? c.Id) +
                 Environment.NewLine + c.Before.Label + "   →   " + c.After.Label).ToList();
@@ -108,24 +139,19 @@ public partial class ManagerWindow
             account.Key == "" ? T("账号待核实。", "Verify your login first.") :
             changes.Count == 0 ? T("没有可应用的改动。", "No eligible changes.") :
             !File.Exists(binary) ? T("仅预览。请先在左下角选择可信的官方 codex.exe。", "Preview only. Choose a trusted official codex.exe first.") :
-            T("将通过所选 CLI 修改配置。自动备份含敏感信息，仅保存在本机。忙碌、冲突或不支持的对话将跳过。首次请用测试对话。",
-              "Uses the selected CLI. Local backups contain sensitive data. Busy, changed and unsupported threads are skipped. Try a test thread first.");
+            T("点击按钮确认修改。每天首次修改自动备份，保留 7 天。备份仅存本机。忙碌或已变化的对话会跳过。",
+              "Click to confirm. Daily backups stay on this device for 7 days. Busy or changed threads are skipped.");
         var header = new TextBlock { Text = explanation, TextWrapping = TextWrapping.Wrap, ToolTip = binary };
-        var check = new CheckBox { Content = T("本次允许写入", "Allow this batch"), IsEnabled = canWrite, VerticalAlignment = VerticalAlignment.Center };
-        var apply = new Button { Content = (undo ? T("备份并恢复", "Back up and restore") : T("备份并应用", "Back up and apply")) +
-            $"  {changes.Count}", Style = (Style)FindResource("Action"), IsEnabled = false, Margin = new Thickness(18, 0, 0, 0) };
-        check.Checked += (_, _) => apply.IsEnabled = canWrite;
-        check.Unchecked += (_, _) => apply.IsEnabled = false;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal };
-        controls.Children.Add(check); controls.Children.Add(apply);
+        var apply = new Button { Content = undo ? T($"恢复 {changes.Count} 条", $"Restore {changes.Count}") :
+            T($"应用 {changes.Count} 条", $"Apply {changes.Count}"), Style = (Style)FindResource("Action"), IsEnabled = canWrite };
         var d = Dialog(undo ? T("恢复预览", "Restore preview") : T("差异预览", "Preview"), header,
-            new ListBox { ItemsSource = notes }, controls);
+            new ListBox { ItemsSource = notes }, apply);
         apply.Click += (_, _) => d.DialogResult = true;
         if (demo)
         {
             d.ContentRendered += (_, _) =>
             {
-                if (apply.IsEnabled || check.IsEnabled || notes.Count != 4)
+                if (apply.IsEnabled || notes.Count != 4 || (string)apply.Content != T("应用 3 条", "Apply 3"))
                     throw new Exception("Preview must be read only without a CLI");
                 Capture((FrameworkElement)d.Content, "preview");
                 d.Close();
@@ -135,7 +161,18 @@ public partial class ManagerWindow
         bool accepted;
         try { accepted = d.ShowDialog() == true; }
         finally { dialog = false; }
-        if (!accepted || !canWrite || check.IsChecked != true || demo) return;
+        if (!accepted || !canWrite || demo) return;
+        await ApplyChanges(account, changes, undo);
+    }
+
+    async Task ApplyChanges(Account account, List<Change> changes, bool undo)
+    {
+        if (busy || demo || !scan.CanWrite || changes.Count == 0 || account.Key == "" || scan.Login.Key != account.Key) return;
+        if (!File.Exists(binary))
+        {
+            MessageBox.Show(this, T("请先在左下角选择可信的官方 codex.exe。", "Choose the official codex.exe first."));
+            return;
+        }
         if (Account.Read(Local.Home).Key != account.Key)
         {
             MessageBox.Show(this, T("账号已变化，请刷新后重新预览。", "Login changed. Refresh and review again."));
@@ -145,15 +182,18 @@ public partial class ManagerWindow
         var runner = new Engine(local, historyRoot, account, () => new Service(local, binary));
         var locked = prefs.Locked.ToHashSet();
         string message;
+        lastBatch = null;
+        UpdateUndo();
         Block(true, true);
         try
         {
             var result = await Task.Run(() => runner.Run(changes, locked));
-            message = Summary(result);
-            if (result.Result != "verified")
-                message += T("  ·  请在备份记录中检查逐条结果及 CLI 兼容性。", "  ·  Review History and CLI compatibility.");
+            message = (undo ? T("撤销 · ", "Undo · ") : "") + Summary(result);
+            if (!undo && result.Result is "verified" or "skipped") lastBatch = result;
+            if (result.Result == "failed")
+                message += T("  ·  请在操作记录中检查逐条结果及 CLI 兼容性。", "  ·  Review History and CLI compatibility.");
         }
-        catch { message = T("未能核实结果，请核对备份记录后再操作。", "Unverified result. Inspect History before retrying."); }
+        catch { message = T("未能核实结果，请核对操作记录后再操作。", "Unverified result. Inspect History before retrying."); }
         finally { Block(false); }
         await Reload();
         Notice.Text = message;

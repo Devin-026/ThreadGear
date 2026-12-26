@@ -123,6 +123,7 @@ struct Profile: Codable, Identifiable {
   }
   @Published var busy = false
   @Published var writing = false
+  @Published var lastBatch: Batch?
   @Published var notice = ""
   @Published var error = ""
   @Published var profiles =
@@ -142,6 +143,7 @@ struct Profile: Codable, Identifiable {
       sync.waiting = [:]
     }
     if next.key != identity.key {
+      lastBatch = nil
       windows = []
       quotaNote = ""
       quotaPlan = ""
@@ -192,7 +194,6 @@ struct Main: View {
   @State var selection = Set<String>()
   @State var preview = false
   @State var confirm = false
-  @State var armed = false
   @State var history = false
   @State var editRule = false
   @State var useRule = false
@@ -320,7 +321,7 @@ struct Main: View {
                 + tr(" 条记录", " records")
             ).foregroundStyle(.secondary).font(.caption)
           }
-          Button(tr("备份记录", "History")) { history = true }.spot(6)
+          Button(tr("操作记录", "History")) { history = true }.spot(6)
           Button {
             s.guide = 0
           } label: {
@@ -348,7 +349,18 @@ struct Main: View {
             Image(systemName: "arrow.clockwise")
           }.disabled(s.busy).help(tr("重新扫描", "Refresh"))
         }
-        if !s.notice.isEmpty { Text(s.notice).foregroundStyle(.secondary).textSelection(.enabled) }
+        if !s.notice.isEmpty || s.lastBatch != nil {
+          HStack {
+            Text(s.notice).foregroundStyle(.secondary).textSelection(.enabled)
+            if let last = s.lastBatch, last.key == s.identity.key {
+              let n = last.verifiedUndo.filter { !s.rules.locked.contains($0.id) }.count
+              if n > 0 {
+                Button(tr("撤销 \(n) 条", "Undo \(n)")) { s.undo(last) }
+                  .disabled(s.busy || s.writing)
+              }
+            }
+          }
+        }
         VStack(spacing: 10) {
           filters
           HStack {
@@ -442,7 +454,6 @@ struct Main: View {
       .onChange(of: s.privacy) { _, _ in search = "" }
       .onChange(of: s.identity.key) { _, _ in
         selection = []
-        armed = false
       }
       .sheet(isPresented: $history) { History(s: s) }
       .onAppear {
@@ -468,7 +479,6 @@ struct Main: View {
         isPresented: $preview,
         onDismiss: {
           onlySnapshot = false
-          armed = false
         }
       ) { previewView }
       .confirmationDialog(tr("删除本地预设？", "Delete this local preset?"), isPresented: $confirm) {
@@ -631,10 +641,10 @@ struct Main: View {
       ).font(.title2.bold())
       Text(
         tr(
-          "仅处理未归档、原值明确且兼容的对话。备份含敏感数据，仅保存在本机。忙碌或冲突时跳过。",
-          "Only compatible active threads with known settings. Backups contain sensitive local data. Busy or changed threads are skipped."
+          "点击「应用」确认修改。只改配置，跳过锁定、忙碌或已变化的对话。备份含敏感信息，仅保存在本机。",
+          "Apply confirms these settings. Locked, busy or changed threads are skipped. Backups contain sensitive data and stay on this device."
         ))
-      applyBar.onDisappear { armed = false }
+      applyBar
       List(chosen) { r in
         VStack(alignment: .leading) {
           Text(s.threadName(r)).lineLimit(1)

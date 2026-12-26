@@ -100,11 +100,11 @@ struct SyncState: Codable {
     }
     return changes
   }
-  mutating func completed(_ batch: Batch) {
+  mutating func completed(_ batch: Batch, retryBusy: Bool = true) {
     guard last == batch.key else { return }
     for c in batch.changes {
       waiting.removeValue(forKey: c.id)
-      if c.state == "busy" {
+      if c.state == "busy" && retryBusy {
         waiting[c.id] = c
         if attempts == nil { attempts = [:] }
         attempts?[c.id, default: 0] += 1

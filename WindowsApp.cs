@@ -68,6 +68,7 @@ public partial class ManagerWindow : Window
         SwitchLanguage.Click += (_, _) => ChangeLanguage();
         Refresh.Click += async (_, _) => await Reload();
         History.Click += (_, _) => ShowHistory();
+        UndoLast.Click += async (_, _) => { if (lastBatch is { } b) await UndoVerified(b); };
         Projects.SelectionChanged += (_, _) => Filter();
         Scope.SelectionChanged += (_, _) => Filter();
         Quick.SelectionChanged += (_, _) => Filter();
@@ -136,6 +137,7 @@ public partial class ManagerWindow : Window
         ChooseCli.ToolTip = binary == "" ? T("预览无需 CLI。写入需选择可信的官方程序。", "Only needed to apply. Choose the official CLI.") : binary;
         Bind.IsEnabled = scan.Login.Key != "";
         History.IsEnabled = scan.Login.Key != "";
+        UpdateUndo();
     }
     void Block(bool on, bool apply = false)
     {
@@ -143,7 +145,7 @@ public partial class ManagerWindow : Window
         writing = on && apply;
         Workspace.IsEnabled = !on;
         Progress.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        ProgressLabel.Text = apply ? T("正在备份、应用并核对，请保持窗口打开…", "Backing up, applying and verifying…")
+        ProgressLabel.Text = apply ? T("正在准备并核对配置，请保持窗口打开…", "Preparing and checking settings…")
             : T("正在只读扫描本地对话…", "Reading local conversations…");
     }
 
@@ -170,7 +172,7 @@ public partial class ManagerWindow : Window
         ProjectLabel.Text = T("项目", "Projects");
         PresetLabel.Text = T("本地预设", "Local presets");
         Guide.Content = T("快速上手", "Quick tour");
-        History.Content = T("备份记录", "History");
+        History.Content = T("操作记录", "History");
         SwitchLanguage.Content = T("English", "中文");
         Refresh.Content = T("刷新", "Refresh");
         Pick.Content = T("选中可改项", "Select eligible");
@@ -254,6 +256,7 @@ public partial class ManagerWindow : Window
         if (((CheckBox)sender).DataContext is not Item i) return;
         if (i.Locked) prefs.Locked.Add(i.Id); else prefs.Locked.Remove(i.Id);
         SaveSettings();
+        UpdateUndo();
     }
     void SetPreset(Preset p)
     {

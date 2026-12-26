@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="WindowsStore.cs;WindowsEngine.cs;Checks.cs" />
+    <Compile Include="WindowsStore.cs;WindowsEngine.cs;WindowsBackups.cs;Checks.cs" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>

@@ -9,13 +9,28 @@ struct Batch: Codable, Identifiable {
   var id = UUID().uuidString, date = Date()
   var key: String, changes: [Change]
   var result = "prepared"
+  var backupDay: String?
+  var cleanupPending: Bool?
+  var verifiedUndo: [Change] {
+    changes.reversed().filter { $0.state == "verified" }.map { $0.reverse }
+  }
   var undo: [Change] {
     changes.reversed().filter {
       $0.state == "verified" || $0.state == "uncertain" || $0.state == "sent"
     }.map { $0.reverse }
   }
   var applied: Int { changes.filter { $0.state == "verified" }.count }
-  var summary: String { result + " · " + String(applied) + "/" + String(changes.count) }
+  var summary: String {
+    let status: String
+    switch result {
+    case "verified": status = tr("已核实", "Verified")
+    case "skipped items": status = tr("部分或全部跳过", "Skipped items")
+    case "backup failed": status = tr("备份未通过，未写入", "Backup failed. No changes.")
+    default: status = result
+    }
+    return status + " · " + String(applied) + "/" + String(changes.count)
+      + (cleanupPending == true ? tr(" · 清理待重试", " · Cleanup pending") : "")
+  }
   // Preserve the existing history, pending recovery logs and writer lock during upgrades.
   static func historyRoot(in support: URL) -> URL {
     let legacy = support.appendingPathComponent("Codex Profile Manager/History")
@@ -34,6 +49,7 @@ struct Batch: Codable, Identifiable {
       (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil))
       ?? []
     return folders.compactMap { dir -> Self? in
+      guard !dir.lastPathComponent.hasPrefix("Daily-") else { return nil }
       guard let data = try? Data(contentsOf: dir.appendingPathComponent("batch.json")) else {
         return nil
       }
@@ -64,16 +80,19 @@ struct Engine {
     guard lock >= 0 else { throw Failure("History unavailable") }
     defer { close(lock) }
     guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure("Another batch is active") }
-    let free = try fm.attributesOfFileSystem(forPath: root.path)[.systemFreeSize] as? NSNumber
-    guard (free?.int64Value ?? 0) > 512 * 1024 * 1024 else {
-      throw Failure("Insufficient space for backup")
-    }
     var batch = Batch(key: account.key, changes: requested)
     let folder = root.appendingPathComponent(batch.id)
     try fm.createDirectory(
       at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    try db.backup(folder.appendingPathComponent("state_5.sqlite"))
     try batch.save(folder)
+    func ensureBackup() throws {
+      let daily = DailyBackup(root: root, source: dir)
+      do {
+        _ = try daily.ensure(db)
+        batch.backupDay = daily.day
+      } catch { throw Failure("backup failed") }
+      do { try daily.prune() } catch { batch.cleanupPending = true }
+    }
     var original = [String: [String: String]]()
     var sent = [Int]()
     let server = try Service(dir)
@@ -100,6 +119,13 @@ struct Engine {
           else {
             batch.changes[i].state = "conflict"
             continue
+          }
+          if batch.backupDay == nil {
+            try ensureBackup()
+            guard try server.settings(c.id) == c.before else {
+              batch.changes[i].state = "conflict"
+              continue
+            }
           }
           try server.verify(account, dir: dir)
           batch.changes[i].state = "sent"
@@ -130,6 +156,13 @@ struct Engine {
         guard current == c.before, try db.metadata(c.id) == m else {
           batch.changes[i].state = "conflict"
           continue
+        }
+        if batch.backupDay == nil {
+          try ensureBackup()
+          guard (try? server.settings(c.id)) == c.before, try db.metadata(c.id) == m else {
+            batch.changes[i].state = "conflict"
+            continue
+          }
         }
         try server.verify(account, dir: dir)
         original[c.id] = invariant(m)

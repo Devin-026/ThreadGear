@@ -50,6 +50,8 @@
       w.title = "ThreadGear · Demo"
       w.appearance = NSAppearance(named: .aqua)
       let tour = CommandLine.arguments.contains("--tour")
+      let sample = CommandLine.arguments.contains("--apply-zh")
+      if sample { s.english = false }
       if tour {
         if CommandLine.arguments.contains("--zh") { s.english = false }
         s.guide = 0
@@ -95,7 +97,7 @@
         }
         let first = capture(view)
         let dest = CGImageDestinationCreateWithURL(
-          url.appendingPathComponent("preview.png") as CFURL, UTType.png.identifier as CFString, 1,
+          url.appendingPathComponent(sample ? ".build/overview-zh.png" : "preview.png") as CFURL, UTType.png.identifier as CFString, 1,
           nil)!
         CGImageDestinationAddImage(dest, first, nil)
         _ = CGImageDestinationFinalize(dest)
@@ -104,10 +106,11 @@
           guard let sheet = w.attachedSheet?.contentView else { exit(2) }
           let second = capture(sheet)
           let check = CGImageDestinationCreateWithURL(
-            url.appendingPathComponent(".build/check.png") as CFURL,
+            url.appendingPathComponent(sample ? ".build/apply-zh.png" : ".build/check.png") as CFURL,
             UTType.png.identifier as CFString, 1, nil)!
           CGImageDestinationAddImage(check, second, nil)
           _ = CGImageDestinationFinalize(check)
+          if sample { exit(0) }
           let out = CGImageDestinationCreateWithURL(
             url.appendingPathComponent("walkthrough.gif") as CFURL,
             UTType.gif.identifier as CFString, 3, nil)!

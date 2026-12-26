@@ -33,11 +33,11 @@ public partial class ManagerWindow
             T("给 Plus 账号关联节省预设，切换账号时自动选中，写入需要手动确认。再次关联相同预设可解除。",
                 "Link Economy to your Plus login. Switching accounts selects the preset without applying it. Link the same preset again to unlink.")),
         (Preview, T("先预览，再确认", "Review before applying"),
-            T("先选一条测试对话查看差异。写入需在左下方选择官方 codex.exe，再到预览中勾选授权并点击「备份并应用」。",
-                "Preview one disposable thread first. To write, select the official codex.exe at bottom left. Then choose Allow this batch and Back up and apply.")),
+            T("先预览一条测试对话。写入前选择官方 codex.exe，核对差异后点「应用」。每天首次修改自动备份，保留 7 天。",
+                "Preview one test thread. Select the official codex.exe, review the changes and click Apply. Daily backups last 7 days.")),
         (History, T("核对结果和恢复", "Check results and undo"),
-            T("备份记录按账号显示每批结果。恢复只修改配置，遇到冲突就跳过。点击「快速上手」可随时重看。",
-                "History shows each batch for this account. Restore only changes settings and skips conflicts. Use Quick tour to replay these steps."))
+            T("应用后可直接点「撤销」，也可以在「操作记录」按批次撤销。锁定或已经变化的对话会跳过。点击「快速上手」可重看。",
+                "Use Undo after applying, or open History to undo an older batch. Locked or changed threads are skipped. Use Quick tour to replay."))
     ];
 
     void WireGuide()
@@ -150,6 +150,19 @@ public partial class ManagerWindow
         Capture(Surface, "window");
         Click(Preview);
         if (!File.Exists(System.IO.Path.Combine("win-test", "preview.png"))) throw new Exception("Missing preview");
+        var completed = Plan().changes;
+        foreach (var change in completed) change.Status = "verified";
+        lastBatch = new Batch(scan.Login.Key, DateTimeOffset.Now, completed);
+        UpdateUndo();
+        if (UndoLast.Visibility != Visibility.Visible || (string)UndoLast.Content != "Undo 3")
+            throw new Exception("Missing quick undo");
+        prefs.Locked.Add(completed[0].Id);
+        UpdateUndo();
+        if ((string)UndoLast.Content != "Undo 2") throw new Exception("Undo includes protected conversation");
+        prefs.Locked.Remove(completed[0].Id);
+        lastBatch = lastBatch with { AccountKey = "OTHER" };
+        UpdateUndo();
+        if (UndoLast.Visibility != Visibility.Collapsed || lastBatch != null) throw new Exception("Cross-account undo");
         Click(Guide);
         Click(Next);
         Click(Back);

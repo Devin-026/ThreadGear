@@ -42,8 +42,8 @@ struct TourStep {
       Self(
         symbol: "checkmark.shield", title: tr("先看差异，再决定是否写入", "Review before applying"),
         detail: tr(
-          "「预览」会列出差异和跳过原因。第一次建议只选一条测试对话。手动写入需要勾选授权，再点「备份并应用」。",
-          "Preview shows changes and skipped threads. Start with a disposable test thread. Manual changes require Allow this batch followed by Back up and apply."
+          "先选一条测试对话，点「预览」核对差异。点「应用」才会修改。每天首次修改前自动备份，保留 7 天。",
+          "Preview one test thread. Click Apply to confirm. The first change each day triggers a backup kept for 7 days."
         )),
       Self(
         symbol: "person.crop.circle", title: tr("换号前先保存原配置", "Save before switching"),
@@ -54,8 +54,8 @@ struct TourStep {
       Self(
         symbol: "clock.arrow.circlepath", title: tr("回到这里查看修改结果", "Review results and undo"),
         detail: tr(
-          "「备份记录」可查看结果并按批次恢复配置。右上角的眼睛能隐藏名称，问号可以重新打开本引导。引导期间不会写入对话。",
-          "History shows results and lets you restore settings. The eye masks names. Open the question mark to replay this guide. This tour makes no thread changes."
+          "应用后可直接点「撤销」，也可以在「操作记录」按批次恢复配置。锁定或已经变化的对话会跳过。点问号可重看引导。",
+          "Use Undo after applying, or open History to undo an older batch. Locked or changed threads are skipped. Use the question mark to replay this guide."
         )),
     ]
   }

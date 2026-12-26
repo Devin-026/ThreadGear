@@ -1,7 +1,20 @@
 import SwiftUI
 
 extension Store {
-  func run(_ changes: [Change], defaults: Profile? = nil) {
+  func undo(_ batch: Batch, includeUncertain: Bool = false) {
+    guard batch.key == identity.key, !identity.key.isEmpty else { return }
+    let plan = (includeUncertain ? batch.undo : batch.verifiedUndo).filter { !rules.locked.contains($0.id) }
+    guard !plan.isEmpty else {
+      notice = tr("没有可撤销的配置", "No eligible settings to undo")
+      return
+    }
+    run(plan, isUndo: true)
+  }
+
+  func run(_ changes: [Change], defaults: Profile? = nil, isUndo: Bool = false) {
+    #if DEMO
+      return
+    #else
     guard !busy, !writing, !changes.isEmpty || defaults != nil else { return }
     let allowed = changes.filter { !rules.locked.contains($0.id) }
     guard allowed.count == changes.count else {
@@ -9,17 +22,24 @@ extension Store {
       return
     }
     let client = Engine(account: identity)
+    lastBatch = nil
+    notice = tr("正在准备并核对配置…", "Preparing and checking settings…")
     writing = true
     Task {
       do {
         let batch = try await Task.detached { try client.execute(allowed, defaults: defaults) }
           .value
-        sync.completed(batch)
-        notice = batch.summary
+        sync.completed(batch, retryBusy: !isUndo)
+        notice = (isUndo ? tr("撤销 · ", "Undo · ") : "") + batch.summary
+        if !isUndo && batch.applied > 0 && batch.undo.count == batch.applied &&
+            !batch.verifiedUndo.contains(where: { $0.id == defaultID }) {
+          lastBatch = batch
+        }
       } catch { notice = error.localizedDescription }
       writing = false
       refresh()
     }
+    #endif
   }
 }
 extension Main {
@@ -35,15 +55,15 @@ extension Main {
   }
   var applyBar: some View {
     HStack {
-      Toggle(tr("本次允许写入", "Allow this batch"), isOn: $armed)
+      Label(tr("每天首次修改自动备份，保留 7 天", "Daily backup before the first change · Kept for 7 days"),
+        systemImage: "clock.arrow.circlepath").font(.callout).foregroundStyle(.secondary)
       Spacer()
-      Button(tr("备份并应用 ", "Back up and apply ") + String(pending.count) + tr(" 条", "")) {
+      Button(tr("应用 \(pending.count) 条", "Apply \(pending.count)")) {
         let changes = pending
         preview = false
-        armed = false
         s.run(changes)
       }.buttonStyle(.borderedProminent).disabled(
-        !armed || pending.isEmpty || s.identity.key.isEmpty || s.writing || s.busy)
+        pending.isEmpty || s.identity.key.isEmpty || s.writing || s.busy)
     }
   }
 }
@@ -53,13 +73,16 @@ struct History: View {
   @State var selected: Batch?
   var body: some View {
     VStack(alignment: .leading) {
-      Text(tr("备份与操作日志", "Backups and history")).font(.title2.bold())
+      Text(tr("操作记录", "History")).font(.title2.bold())
       Text(
         tr(
-          "仅恢复配置。已锁定或与操作后配置不一致的线程会跳过。",
-          "Only settings are restored. Locked or changed threads are skipped."))
+          "完整备份保留 7 天，操作记录单独保留。撤销只改配置，跳过锁定或已变化的对话。",
+          "Daily backups last 7 days. Logs remain available. Undo skips locked or changed threads."))
       List(Batch.history().filter { $0.key == s.identity.key }) { b in
         DisclosureGroup {
+          if let day = b.backupDay {
+            Text(tr("对应的每日备份 · ", "Daily snapshot · ") + day).font(.caption)
+          }
           ForEach(b.changes) { c in
             VStack(alignment: .leading) {
               Text(
@@ -77,8 +100,11 @@ struct History: View {
             Text(b.date.formatted())
             Text(b.summary)
             Spacer()
-            Button(tr("恢复", "Restore")) { selected = b }.disabled(
-              b.undo.isEmpty || s.writing || s.busy)
+            let review = b.undo.contains(where: { $0.id == defaultID }) || b.undo.count != b.applied
+            Button(review ? tr("核对恢复…", "Review…") : tr("撤销", "Undo")) {
+              if review { selected = b } else { dismiss(); s.undo(b) }
+            }.buttonStyle(.borderless).disabled(
+              b.undo.allSatisfy { s.rules.locked.contains($0.id) } || s.writing || s.busy)
           }
         }
       }
@@ -95,15 +121,14 @@ struct History: View {
         presenting: selected
       ) { batch in
         Button(tr("取消", "Cancel"), role: .cancel) {}
-        Button(tr("备份并恢复", "Back up and restore")) {
-          let undo = batch.undo.filter { !s.rules.locked.contains($0.id) }
+        Button(tr("确认恢复", "Restore")) {
           dismiss()
-          if undo.isEmpty {
-            s.notice = tr("全部受保护，未写入", "All locked. No changes.")
-          } else {
-            s.run(undo)
-          }
+          s.undo(batch, includeUncertain: true)
         }
+      } message: { batch in
+        Text(batch.undo.contains(where: { $0.id == defaultID })
+          ? tr("本次包含共享默认值，会影响共用配置的账号。", "This includes shared defaults used by other logins.")
+          : tr("本批次包含尚未核实的改动，只有当前值匹配时才会恢复。", "This batch includes unverified changes. Only matching settings can be restored."))
       }
   }
 }

@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using ZstdSharp;
 
 namespace ThreadGear;
@@ -100,7 +101,9 @@ record Option(string Id, string[] Efforts, bool Fast)
 record Preset(string Name, string Model = "", string Effort = "", string Speed = "");
 record Values(string Model, string Effort, string Tier)
 {
+    [JsonIgnore]
     public string Speed => Tier switch { "priority" => "Fast", "default" => "Normal", _ => "?" };
+    [JsonIgnore]
     public string Label => $"{Model} · {Effort} · {Speed}";
     public Values With(Preset p) => new(p.Model == "" ? Model : p.Model, p.Effort == "" ? Effort : p.Effort,
         p.Speed switch { "Fast" => "priority", "Normal" => "default", "" => Tier, _ => "" });
@@ -158,6 +161,8 @@ sealed class Store : IDisposable
         using var dest = Connect(file, SqliteOpenMode.ReadWriteCreate);
         db.BackupDatabase(dest);
         using var check = dest.CreateCommand();
+        check.CommandText = "PRAGMA journal_mode=DELETE";
+        if (check.ExecuteScalar() as string != "delete") throw new InvalidDataException("Snapshot journal mode");
         check.CommandText = "PRAGMA integrity_check";
         if (check.ExecuteScalar() as string != "ok") throw new InvalidDataException("Backup integrity");
     }
