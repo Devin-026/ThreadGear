@@ -1,5 +1,12 @@
 # ThreadGear changes
 
+## 1.4.0
+
+- Show what was written at apply time alongside the latest local settings. Tell later overrides apart from busy threads and unverified results. Compare only the fields that the batch changed.
+- Retry eligible threads from the latest relevant operation after checking the login, locks, original settings and model support. Windows shows a preview for confirmation.
+- On Mac, optionally wait up to 15 minutes for the user to quit Codex and retry once. The wait can be canceled. ThreadGear never closes Codex.
+- Test a two-thread Fast change followed by a return to Normal, a busy writer and a selective retry. Check both languages in the packaged Windows app.
+
 ## 1.3.0
 
 - Back up the state database once before the first eligible change each day. Verify the snapshot before reusing it across batches, account switches and undo.

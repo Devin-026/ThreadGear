@@ -33,9 +33,9 @@ Existing Codex threads can keep their own model, reasoning effort and speed. Cha
 
 ### 1. Download and open the app
 
-[Download for Mac](https://github.com/Devin-026/ThreadGear/releases/download/v1.3.0/ThreadGear-1.3.0-arm64.dmg) · [Download for Windows](https://github.com/Devin-026/ThreadGear/releases/download/v1.3.0/ThreadGear-1.3.0-windows-x64.exe) · [All releases](https://github.com/Devin-026/ThreadGear/releases) · [Changelog](CHANGELOG.md)
+[Download for Mac](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-arm64.dmg) · [Download for Windows](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-windows-x64.exe) · [All releases](https://github.com/Devin-026/ThreadGear/releases) · [Changelog](CHANGELOG.md)
 
-| ThreadGear 1.3.0 | First launch |
+| ThreadGear 1.4.0 | First launch |
 | --- | --- |
 | **macOS 14+ · Apple silicon** | Open the DMG, drag **ThreadGear** to **Applications** and launch it from Spotlight. Click the orbit icon in the menu bar and choose **Open ThreadGear**. The app has no permanent Dock icon. |
 | **Windows 11 x64 · Preview** | Run the portable EXE. It includes .NET 10. You can scan and preview without the Codex CLI. This build reads local Windows data only. WSL and remote sessions are outside the preview. |
@@ -86,6 +86,22 @@ In the example, click **Preview 5**. The four editable threads show `Fast → No
 ![The five selected threads open in a preview with four proposed changes](walkthrough.gif)
 
 On Mac, **Preview disabling Fast** in the menu bar opens this preview for active threads with Fast enabled. Check the full selection before applying.
+
+</details>
+
+### 4. Check whether Fast stayed on
+
+Suppose you set two threads to Fast. Both read back as Fast when you click **Apply**, then Codex restores one to Normal when it reopens the thread. ThreadGear now shows **2/2 written, 1 matching, 1 overridden**. A busy thread that skipped the write has a separate status. A model upgrade alone does not invalidate a speed change.
+
+Open **History** to compare the request with the latest local records. Use **Check again** on Mac or **Refresh** in the Windows main window. A running turn may still use different settings.
+
+- **Retry 1** targets only the thread that still needs the change. Wait for its task to finish. If the account, lock or original settings have changed, review a fresh preview. On Windows, confirm the retry in the preview.
+- **On Mac**, if Codex is still holding the thread, choose **After quit…** and confirm. Leave ThreadGear running and quit Codex yourself when your tasks finish. ThreadGear waits up to 15 minutes and tries once. You can cancel the wait. Check again after reopening Codex.
+
+<details>
+<summary>See a batch where one of two threads reverted to Normal</summary>
+
+![Mac result showing two initial writes, one matching thread, one override and Retry 1](retry-en.png)
 
 </details>
 
@@ -170,7 +186,7 @@ open ThreadGear.app
 ```
 
 - `bash test.sh` checks filtering, account separation, snapshots, quota windows and previews.
-- `bash test.sh --integration` requires a compatible installed CLI and supported models. It uses a temporary Codex home, two synthetic threads and blocked outbound networking. It checks conflicts, busy threads, rollback, original message preservation and new-thread defaults.
+- `bash test.sh --integration` requires a compatible installed CLI and supported models. It uses a temporary Codex home, two synthetic threads and blocked outbound networking. It checks later speed overrides, selective retries, conflicts, busy threads, rollback, original message preservation and new-thread defaults.
 - `bash package.sh` builds the DMG and prints its SHA-256 checksum.
 
 </details>

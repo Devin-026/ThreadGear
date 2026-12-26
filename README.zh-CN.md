@@ -31,9 +31,9 @@ Codex 的旧对话可以各自保留模型、推理强度和速度。改了新�
 
 ### 1. 下载并打开
 
-[下载 Mac 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.3.0/ThreadGear-1.3.0-arm64.dmg) · [下载 Windows 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.3.0/ThreadGear-1.3.0-windows-x64.exe) · [全部版本](https://github.com/Devin-026/ThreadGear/releases) · [更新记录](CHANGELOG.md)
+[下载 Mac 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-arm64.dmg) · [下载 Windows 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-windows-x64.exe) · [全部版本](https://github.com/Devin-026/ThreadGear/releases) · [更新记录](CHANGELOG.md)
 
-| ThreadGear 1.3.0 | 首次打开 |
+| ThreadGear 1.4.0 | 首次打开 |
 | --- | --- |
 | **macOS 14 及以上 · Apple 芯片** | 打开 DMG，把 **ThreadGear** 拖到「应用程序」，按 ⌘ + 空格搜索 ThreadGear 并启动。点击屏幕顶部菜单栏的轨道图标，选「打开 ThreadGear」。程序没有常驻 Dock 图标。 |
 | **Windows 11 x64 · 预览版** | 下载便携版 EXE 后直接运行，内含 .NET 10。扫描和预览无需安装 Codex CLI。目前只读取本机 Windows 数据，暂不支持 WSL 和远程会话。 |
@@ -84,6 +84,22 @@ Mac 版采用本地签名，尚未经过 Apple 公证。Windows 版尚未签名�
 ![主界面选中 5 条对话，打开预览后显示 4 条速度改动](walkthrough-zh.gif)
 
 在 Mac 菜单栏点「预览关闭所有 Fast」，可以直接预览哪些未归档的主对话会从 Fast 切到 Normal。应用前请核对选择范围。
+
+</details>
+
+### 4. 确认 Fast 有没有保留下来
+
+比如你把两条对话调到 Fast，应用时两条都回读成功。随后 Codex 重新打开其中一条，又把它改回 Normal。此时结果会显示「当时已写入 2/2」「当前相符 1」「被覆盖 1」。如果因对话被占用而未能写入，会单独显示「占用，未写入」。只改速度时，模型自动升级不会被误报为速度变化。
+
+打开「操作记录」可以逐条对照目标值和本机最新记录。Mac 可点「重新核对」，Windows 可回到主窗口点「刷新」。正在执行的这一轮仍可能沿用其他配置。
+
+- **重试 1 条**只会重试仍需修改的那一条。请等任务结束后再点。如果账号、锁定状态或原配置有变化，请重新预览。Windows 需要在预览里再次确认。
+- **Mac 上仍被占用时**，可点「等退出后重试…」并确认。保持 ThreadGear 运行，等任务完成后自行退出 Codex。ThreadGear 最多等 15 分钟，只重试一次，期间可取消等待。重新打开 Codex 后请再核对一次。
+
+<details>
+<summary>查看两条对话中有一条回到 Normal 时的结果</summary>
+
+![Mac 结果栏显示当时写入两条，当前相符一条，被覆盖一条，可重试一条](retry-zh.png)
 
 </details>
 
@@ -168,7 +184,7 @@ open ThreadGear.app
 ```
 
 - `bash test.sh` 检查筛选、账号隔离、快照、额度周期和预览。
-- `bash test.sh --integration` 需要本机兼容的 CLI 和受支持的模型。测试使用临时 Codex 目录和两条模拟对话，禁止出站网络连接，覆盖冲突、占用、回滚、原消息保留与新对话默认值。
+- `bash test.sh --integration` 需要本机兼容的 CLI 和受支持的模型。测试使用临时 Codex 目录和两条模拟对话，禁止出站网络连接，覆盖速度被改回、单条重试、冲突、占用、回滚、原消息保留与新对话默认值。
 - `bash package.sh` 生成 DMG 并输出 SHA-256 摘要。
 
 </details>
