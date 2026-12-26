@@ -14,7 +14,7 @@ try{
 }catch{}
 const db=new(require('node:sqlite').DatabaseSync)(path.join(home,'state_5.sqlite'),{readOnly:true})
 db.exec('PRAGMA query_only=ON')
-const rows=db.prepare(`SELECT id,name,cwd,attached_thread_parent_id parent,model,reasoning_effort effort,archived,rollout_path,project_id, (preview<>'' AND attached_thread_parent_id IS NULL AND source IN ('cli','vscode','{"custom":"atlas"}','{"custom":"chatgpt"}')) interactive FROM threads ORDER BY updated_at_ms DESC`).all()
+const rows=db.prepare(`SELECT id,name,cwd,updated_at,is_pinned,attached_thread_parent_id parent,model,reasoning_effort effort,archived,rollout_path,project_id, (preview<>'' AND attached_thread_parent_id IS NULL AND source IN ('cli','vscode','{"custom":"atlas"}','{"custom":"chatgpt"}')) interactive FROM threads ORDER BY updated_at_ms DESC`).all()
 const parents=new Map(db.prepare('SELECT child_thread_id,parent_thread_id FROM thread_spawn_edges').all().map(e=>[e.child_thread_id,e.parent_thread_id]))
 db.close()
 const names=new Map()
@@ -56,7 +56,7 @@ const items=rows.map(r=>{
  }catch{note='会话不可读或超限'}
  const parent=r.parent||parents.get(r.id)
  const pid=matchProject(r,parent)
- return {id:r.id,title:names.get(r.id),parent:parent?(names.get(parent)||'未命名父线程'):'',model:r.model||'未知',effort:r.effort||'未知',speed,note,archived:!!r.archived,interactive:!!r.interactive,project:projects[pid]?.name||'未匹配项目',pid:pid||'-'}
+ return {updated:r.updated_at,pinned:!!r.is_pinned||(g["pinned-thread-ids"]||[]).includes(r.id),id:r.id,title:names.get(r.id),parent:parent?(names.get(parent)||'未命名父线程'):'',model:r.model||'未知',effort:r.effort||'未知',speed,note,archived:!!r.archived,interactive:!!r.interactive,project:projects[pid]?.name||'未匹配项目',pid:pid||'-'}
 })
 const models=(read('models_cache.json').models||[]).map(m=>({id:m.slug,levels:(m.supported_reasoning_levels||[]).map(x=>x.effort),fast:!!m.service_tiers?.some(t=>t.id==='priority')}))
 console.log(JSON.stringify({items,account,plan,models}))

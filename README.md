@@ -1,7 +1,7 @@
 # Codex Profile Manager
 
 **Preview changes across Codex conversations from the macOS menu bar.**  
-[中文说明](#中文说明) · SwiftUI · Local only · Read-only preview v0.1.1
+[中文说明](#中文说明) · SwiftUI · Local only · Read-only preview v0.2.0
 
 Switching between plans and wondering which old threads still use Fast mode? Filter by project or model, select a group of conversations, and compare a saved preset against each thread’s last known settings.
 
@@ -44,7 +44,7 @@ The build is signed locally with an ad hoc signature. Use the sliders icon in th
 切换套餐前，可以先找出哪些旧对话还在用 Fast，预览统一降低推理强度、关闭 Fast 后的变化。当前版本只读，不会修改 Codex 对话或自动切换账号。
 
 1. 按上方命令编译并打开应用，在菜单栏找到滑杆图标。
-2. 选择未归档或已归档对话，按项目、模型筛选，按住 Command 多选或点击全选。
+2. 选择未归档或已归档对话，按项目、模型筛选，勾选对话或整个项目，使用「已选」查看跨项目选择。
 3. 选择「节省额度」或自建预设。模型、推理强度和速度都可以单独保留。
 4. 点击「预览」逐条核对。保存预设只影响管理器本身。
 

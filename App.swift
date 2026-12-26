@@ -2,7 +2,25 @@ import SwiftUI
 
 struct Row: Decodable, Identifiable {
   let id, title, parent, model, effort, speed, note, project, pid: String
-  let interactive, archived: Bool
+  let interactive, archived, pinned: Bool
+  let updated: TimeInterval
+  func matches(_ filter: Int, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+    switch filter {
+    case 1, 2: return now - updated <= (filter == 1 ? 7 : 30) * 86400
+    case 3: return speed == "Fast"
+    case 4: return ["high", "xhigh", "max", "ultra", "persistent"].contains(effort)
+    case 5: return !note.isEmpty
+    case 6: return pinned
+    case 7: return !parent.isEmpty
+    default: return true
+    }
+  }
+  func openThread() {
+    guard UUID(uuidString: id) != nil, let url = URL(string: "codex://threads/" + id) else {
+      return
+    }
+    NSWorkspace.shared.open(url)
+  }
 }
 struct Model: Decodable, Identifiable {
   let id: String
@@ -74,7 +92,10 @@ struct Profile: Codable, Identifiable {
     }
   }
 }
-@main struct Manager: App {
+#if !TEST
+@main
+#endif
+struct Manager: App {
   @StateObject var store = Store()
   @Environment(\.openWindow) var open
   var body: some Scene {
@@ -104,20 +125,88 @@ struct Main: View {
   @State var selection = Set<String>()
   @State var preview = false
   @State var confirm = false
+  @State var quick = 0
+  @State var expanded = Set<String>()
+  @State var selectedOnly = false
   var all: [Row] { s.scan?.items ?? [] }
+  var ordered: [Row] { all.filter { $0.pinned } + all.filter { !$0.pinned } }
+  func select(_ items: [Row], _ enabled: Bool) {
+    let ids = items.filter { $0.interactive }.map(\.id)
+    if enabled { selection.formUnion(ids) } else { selection.subtract(ids) }
+  }
+  func checkbox(_ items: [Row]) -> some View {
+    let ids = Set(items.filter { $0.interactive }.map(\.id))
+    let on = ids.isSubset(of: selection) && !ids.isEmpty
+    return Button {
+      select(items, !on)
+    } label: {
+      Image(
+        systemName: on
+          ? "checkmark.square.fill"
+          : selection.isDisjoint(with: ids) ? "square" : "minus.square.fill"
+      )
+      .foregroundStyle(on ? Color.accentColor : Color.secondary)
+    }.buttonStyle(.plain).disabled(ids.isEmpty).accessibilityLabel(on ? "取消选择" : "选择")
+  }
+  var projects: [Row] {
+    Dictionary(grouping: all, by: { $0.pid }).compactMap { $0.value.first }.sorted {
+      $0.project.localizedStandardCompare($1.project) == .orderedAscending
+    }
+  }
+  var tree: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 9) {
+        Button("全部项目") { project = "" }.buttonStyle(.plain).foregroundColor(
+          project.isEmpty ? .accentColor : .primary)
+        ForEach(projects) { r in
+          let children = filtered.filter { $0.pid == r.pid }
+          HStack(spacing: 6) {
+            Button {
+              if !expanded.insert(r.pid).inserted { expanded.remove(r.pid) }
+            } label: {
+              Image(systemName: expanded.contains(r.pid) ? "chevron.down" : "chevron.right").font(
+                .caption
+              ).frame(width: 12)
+            }.buttonStyle(.plain)
+            checkbox(children)
+            Button {
+              project = r.pid
+            } label: {
+              Text(r.project).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }.buttonStyle(.plain).foregroundColor(project == r.pid ? .accentColor : .primary)
+            Text(String(children.count)).foregroundStyle(.secondary).monospacedDigit()
+          }
+          if expanded.contains(r.pid) {
+            ForEach(children) { c in
+              HStack(spacing: 5) {
+                checkbox([c])
+                Text((c.pinned ? "★ " : "") + c.title).lineLimit(1).help(c.title).onTapGesture(
+                  count: 2
+                ) { c.openThread() }
+              }.padding(.leading, 20)
+            }
+          }
+        }
+      }
+    }.frame(minHeight: 135)
+  }
   var models: [Model] { s.scan?.models ?? [] }
-  var rows: [Row] {
-    all.filter { r in
+  var filtered: [Row] {
+    ordered.filter { r in
       (scope == 3 || (scope == 2 ? !r.interactive : r.interactive && r.archived == (scope == 1)))
-        && (project.isEmpty || project == r.pid) && (model.isEmpty || r.model == model)
-        && (search.isEmpty || r.parent.localizedCaseInsensitiveContains(search) || r.title.localizedCaseInsensitiveContains(search)
+        && r.matches(quick) && (model.isEmpty || r.model == model)
+        && (search.isEmpty || r.parent.localizedCaseInsensitiveContains(search)
+          || r.title.localizedCaseInsensitiveContains(search)
           || r.project.localizedCaseInsensitiveContains(search))
     }
   }
-  var chosen: [Row] { rows.filter { selection.contains($0.id) } }
+  var rows: [Row] {
+    selectedOnly ? chosen : filtered.filter { project.isEmpty || project == $0.pid }
+  }
+  var chosen: [Row] { all.filter { selection.contains($0.id) } }
   var body: some View {
     HStack(spacing: 0) {
-      sidebar.frame(width: 215).background(.quaternary.opacity(0.35))
+      sidebar.frame(width: 246).background(.quaternary.opacity(0.35))
       Divider()
       VStack(alignment: .leading, spacing: 14) {
         HStack {
@@ -127,20 +216,32 @@ struct Main: View {
           Text(s.scan?.account ?? "").font(.callout.monospacedDigit())
           Text(s.scan?.plan ?? "").foregroundStyle(.secondary)
           Button {
-            selection = []
             s.refresh()
           } label: {
             Image(systemName: "arrow.clockwise")
           }.disabled(s.busy).help("重新扫描")
         }
         filters
-        Table(rows, selection: $selection) {
+        HStack {
+          Picker("筛选", selection: $quick) {
+            ForEach(
+              Array(["全部", "7 天", "30 天", "Fast", "高强度", "待核实", "置顶", "有父级"].enumerated()),
+              id: \.offset
+            ) { i, label in Text(label).tag(i) }
+          }.labelsHidden().pickerStyle(.segmented).disabled(selectedOnly)
+          Toggle("已选 " + String(chosen.count), isOn: $selectedOnly).toggleStyle(.button)
+        }
+        Table(rows) {
+          TableColumn("选") { r in checkbox([r]) }.width(24)
           TableColumn("线程名称") { r in
-            VStack(alignment:.leading){
-              Text(r.title).lineLimit(1).help(r.title)
-              if !r.parent.isEmpty { Text("↳ "+r.parent).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            VStack(alignment: .leading) {
+              Text((r.pinned ? "★ " : "") + r.title).lineLimit(1).help(r.title)
+              if !r.parent.isEmpty {
+                Text("↳ " + r.parent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+              }
             }
-          }.width(min:220,ideal:330)
+            .contentShape(Rectangle()).onTapGesture(count: 2) { r.openThread() }
+          }.width(min: 175, ideal: 330)
           TableColumn("项目", value: \.project).width(min: 80, ideal: 116)
           TableColumn("模型", value: \.model).width(min: 100, ideal: 154)
           TableColumn("强度", value: \.effort).width(65)
@@ -157,9 +258,10 @@ struct Main: View {
         }
         editor
       }.padding(20)
-    }.frame(minWidth: 1010, minHeight: 620)
+    }.frame(minWidth: 1080, minHeight: 680)
       .onAppear { if let p = s.profiles.first { draft = p } }
-      .onChange(of: rows.map(\.id)) { _, ids in selection.formIntersection(ids) }
+      .onChange(of: s.busy) { _, busy in if !busy { selection.formIntersection(all.map(\.id)) } }
+      .onChange(of: quick) { _, q in if q == 7 { scope = 3 } }
       .sheet(isPresented: $preview) { previewView }
       .confirmationDialog("删除本地预设？", isPresented: $confirm) {
         Button("删除", role: .destructive) {
@@ -176,7 +278,7 @@ struct Main: View {
       ForEach(0..<4, id: \.self) { i in
         Button {
           scope = i
-          selection = []
+          selectedOnly = false
         } label: {
           HStack {
             Text(["未归档", "已归档", "其他记录", "全部记录"][i])
@@ -198,16 +300,7 @@ struct Main: View {
       }
       Divider()
       Text("项目").foregroundStyle(.secondary)
-      ScrollView {
-        VStack(alignment:.leading,spacing:9){
-          Button("全部项目"){project=""}.buttonStyle(.plain).foregroundColor(project.isEmpty ? .accentColor:.primary)
-          ForEach(Dictionary(grouping:all,by:{$0.pid}).compactMap{$0.value.first}.sorted{$0.project<$1.project}){r in
-            Button{project=r.pid}label:{
-              Label(r.project,systemImage:project==r.pid ? "folder.fill":"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)
-            }.buttonStyle(.plain).foregroundColor(project==r.pid ? .accentColor:.primary)
-          }
-        }
-      }.frame(minHeight:105)
+      tree
       Divider()
       HStack {
         Text("本地预设").foregroundStyle(.secondary)
@@ -250,8 +343,11 @@ struct Main: View {
           k, v in Text(k + " (\(v.count))").tag(k)
         }
       }.labelsHidden().frame(width: 180)
-      Button("全选 \(rows.count)") { selection = Set(rows.map(\.id)) }
-      Button("清空") { selection = [] }
+      Button("选择当前 \(rows.filter{$0.interactive}.count)") { select(rows, true) }
+      Button("清空") {
+        selection = []
+        selectedOnly = false
+      }
     }
   }
   var editor: some View {
@@ -302,7 +398,7 @@ struct Main: View {
         }
       }
       HStack {
-        Text("已选 \(chosen.count) 条")
+        Text("已选 \(chosen.count) 条 · 待核实 \(chosen.filter{!$0.note.isEmpty}.count) 条")
         Spacer()
         Button("完成") { preview = false }.keyboardShortcut(.defaultAction)
       }
