@@ -29,8 +29,10 @@ struct Model: Decodable, Identifiable {
 }
 struct Scan {
   let items: [Row], models: [Model], projects: [Row]
+  let byID: [String: Row]
   init(items: [Row], models: [Model]) {
     self.items = items
+    byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     self.models = models
     projects = Dictionary(grouping: items, by: \.pid).compactMap { $0.value.first }.sorted {
       $0.project.localizedStandardCompare($1.project) == .orderedAscending
@@ -123,7 +125,13 @@ struct Profile: Codable, Identifiable {
   }
   @Published var busy = false
   @Published var writing = false
-  @Published var lastBatch: Batch?
+  @Published var receipts = [Batch]()
+  @Published var showResult = false
+  @Published var reviewDate: Date?
+  @Published var checkingRecords = false
+  @Published var reviewFailed = false
+  @Published var afterQuit: PendingRetry?
+  var reviewStamps = [String: ReviewStamp]()
   @Published var notice = ""
   @Published var error = ""
   @Published var profiles =
@@ -143,7 +151,12 @@ struct Profile: Codable, Identifiable {
       sync.waiting = [:]
     }
     if next.key != identity.key {
-      lastBatch = nil
+      receipts = []
+      reviewStamps = [:]
+      afterQuit = nil
+      reviewDate = nil
+      showResult = false
+      notice = ""
       windows = []
       quotaNote = ""
       quotaPlan = ""
@@ -158,7 +171,25 @@ struct Profile: Codable, Identifiable {
         busy = false
         if automatic, error.isEmpty, let data = scan { synchronize(data) }
       }
-      do { scan = try await Task.detached { try Scan.read() }.value } catch {
+      do {
+        let key = next.key
+        let result = try await Task.detached {
+          (try Scan.read(), key.isEmpty ? [] : Batch.history().filter { $0.key == key })
+        }.value
+        guard Identity.read().key == key else {
+          scan = nil
+          receipts = []
+          afterQuit = nil
+          error = tr("账号已变化，请刷新。", "Login changed. Refresh.")
+          return
+        }
+        scan = result.0
+        receipts = result.1
+        reviewDate = Date()
+        reviewFailed = false
+        if let b = receipts.first, review(b).attention { showResult = true }
+      } catch {
+        reviewFailed = true
         self.error = tr("扫描失败，请检查 Codex 目录和数据库版本。", "Check your Codex folder and database version.")
       }
     }
@@ -321,7 +352,7 @@ struct Main: View {
                 + tr(" 条记录", " records")
             ).foregroundStyle(.secondary).font(.caption)
           }
-          Button(tr("操作记录", "History")) { history = true }.spot(6)
+          Button(tr("操作记录", "History")) { history = true; s.verifyRecords(force: true, history: true) }.spot(6)
           Button {
             s.guide = 0
           } label: {
@@ -349,17 +380,11 @@ struct Main: View {
             Image(systemName: "arrow.clockwise")
           }.disabled(s.busy).help(tr("重新扫描", "Refresh"))
         }
-        if !s.notice.isEmpty || s.lastBatch != nil {
-          HStack {
-            Text(s.notice).foregroundStyle(.secondary).textSelection(.enabled)
-            if let last = s.lastBatch, last.key == s.identity.key {
-              let n = last.verifiedUndo.filter { !s.rules.locked.contains($0.id) }.count
-              if n > 0 {
-                Button(tr("撤销 \(n) 条", "Undo \(n)")) { s.undo(last) }
-                  .disabled(s.busy || s.writing)
-              }
-            }
-          }
+        if !s.notice.isEmpty {
+          Text(s.notice).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+        if let b = s.receipts.first, s.showResult, !s.writing, s.scan != nil {
+          ResultBar(s: s, batch: b, history: $history)
         }
         VStack(spacing: 10) {
           filters
@@ -439,6 +464,9 @@ struct Main: View {
           }
         }
       }
+      .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+        if !s.editing { s.verifyRecords(force: true) }
+      }
       .onChange(of: preview || editRule || history || s.guide != nil, initial: true) { _, v in
         s.editing = v
       }
@@ -463,7 +491,7 @@ struct Main: View {
         #endif
         #if DEMO
           expanded = ["atlas"]
-          selection = ["a1", "a2", "d1", "b2", "c2"]
+          selection = s.receipts.first.map { Set($0.changes.map(\.id)) } ?? ["a1", "a2", "d1", "b2", "c2"]
         #endif
       }
       .onChange(of: s.busy) { _, busy in if !busy { selection.formIntersection(all.map(\.id)) } }

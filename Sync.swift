@@ -126,8 +126,15 @@ extension Store {
   }
   func tick() {
     dailyCheck()
+    processPendingRetry()
     guard !writing, !busy, !editing else { return }
     let now = Identity.read()
+    if now.key != identity.key {
+      receipts = []
+      afterQuit = nil
+      showResult = false
+      notice = ""
+    }
     if now.key != candidate {
       candidate = now.key
       return
@@ -147,7 +154,8 @@ extension Store {
       quota()
       return
     }
-    guard sync.enabled.contains(now.key), !paused else { return }
+    if afterQuit == nil { verifyRecords() }
+    guard sync.enabled.contains(now.key), !paused, afterQuit == nil else { return }
     let stamp = Date()
     guard stamp.timeIntervalSince(lastPoll) > 55 || sync.last != now.key else { return }
     lastPoll = stamp
@@ -166,7 +174,7 @@ extension Store {
     if !switched && list.isEmpty { state.observe(data.items, key: key, locked: rules.locked) }
     sync = state
     let p = switched && state.global.contains(key) ? rules.profile(key, "-", profiles) : nil
-    if !list.isEmpty || p != nil { run(list, defaults: p) }
+    if !list.isEmpty || p != nil { run(list, defaults: p, automatic: true) }
   }
   func bind(_ rule: BindingRule, key: String, automatic: Bool, global: Bool) {
     guard key == identity.key, Identity.read().key == key, !key.isEmpty else {

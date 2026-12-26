@@ -13,11 +13,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>ThreadGear</string>
 <key>CFBundleName</key><string>ThreadGear</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>130</string>
+<key>CFBundleVersion</key><string>140</string>
 <key>CFBundleIconFile</key><string>ThreadGear.icns</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>CFBundleShortVersionString</key><string>1.3.0</string>
+<key>CFBundleShortVersionString</key><string>1.4.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST

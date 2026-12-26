@@ -70,8 +70,13 @@ struct MenuContent: View {
     Text(s.label)
     if s.writing {
       Text(tr("正在核对批次…", "Verifying batch…"))
+    } else if s.afterQuit != nil {
+      Button(tr("取消退出后重试", "Cancel retry after quit")) { s.afterQuit = nil }
     } else if !s.notice.isEmpty {
       Text(s.notice)
+    }
+    if let b = s.receipts.first, s.showResult, s.scan != nil {
+      Text(s.reviewFailed ? tr("复核失败", "Check failed") : s.review(b).summary)
     }
     Text(
       !s.quotaPlan.isEmpty

@@ -38,7 +38,7 @@ private final class Event {
   }
 }
 extension Scan {
-  static func read(_ dir: URL = home) throws -> Scan {
+  static func read(_ dir: URL = home, only ids: Set<String>? = nil) throws -> Scan {
     let db = try Database(dir)
     let items = try db.query(
       """
@@ -90,6 +90,7 @@ extension Scan {
     var rows = [Row]()
     for r in items {
       guard let id = r["id"] else { continue }
+      if let ids, !ids.contains(id) { continue }
       let parent = r["parent"] ?? edges[id] ?? ""
       let pid = project(id, parent, r)
       let event = Event(id)

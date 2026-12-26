@@ -11,6 +11,8 @@ struct Batch: Codable, Identifiable {
   var result = "prepared"
   var backupDay: String?
   var cleanupPending: Bool?
+  var retryOf: String?
+  var isUndo: Bool?
   var verifiedUndo: [Change] {
     changes.reversed().filter { $0.state == "verified" }.map { $0.reverse }
   }
@@ -23,8 +25,8 @@ struct Batch: Codable, Identifiable {
   var summary: String {
     let status: String
     switch result {
-    case "verified": status = tr("已核实", "Verified")
-    case "skipped items": status = tr("部分或全部跳过", "Skipped items")
+    case "verified": status = tr("当时已写入", "Written at apply")
+    case "skipped items": status = tr("当时写入", "Written at apply")
     case "backup failed": status = tr("备份未通过，未写入", "Backup failed. No changes.")
     default: status = result
     }
@@ -66,7 +68,7 @@ struct Engine {
   private func invariant(_ m: [String: String]) -> [String: String] {
     m.filter { !["model", "reasoning_effort"].contains($0.key) }
   }
-  func execute(_ input: [Change], defaults: Profile? = nil) throws -> Batch {
+  func execute(_ input: [Change], defaults: Profile? = nil, retryOf: String? = nil, isUndo: Bool = false) throws -> Batch {
     var requested = input
     guard !requested.isEmpty || defaults != nil, !account.key.isEmpty,
       Set(requested.map { $0.id }).count == requested.count
@@ -80,7 +82,22 @@ struct Engine {
     guard lock >= 0 else { throw Failure("History unavailable") }
     defer { close(lock) }
     guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw Failure("Another batch is active") }
-    var batch = Batch(key: account.key, changes: requested)
+    // Never replay an old action after a newer batch, including a later undo.
+    if let retryOf {
+      let history = Batch.history(root)
+      let selected = Set(input.map(\.id))
+      let data = try Scan.read(dir, only: selected)
+      guard defaults == nil, !selected.contains(defaultID),
+        let source = history.first(where: { $0.id == retryOf && $0.key == account.key }),
+        selected.allSatisfy({ id in history.first { $0.changes.contains { $0.id == id } }?.id == retryOf })
+      else { throw Failure("Newer action found. Preview again.") }
+      let eligible = BatchReview(source, scan: data, key: account.key, locked: [],
+        latest: Dictionary(uniqueKeysWithValues: selected.map { ($0, retryOf) })).retry
+      guard input.allSatisfy({ c in eligible.contains {
+        $0.id == c.id && $0.before == c.before && $0.after == c.after
+      } }) else { throw Failure("Settings changed. Preview again.") }
+    }
+    var batch = Batch(key: account.key, changes: requested, retryOf: retryOf, isUndo: isUndo)
     let folder = root.appendingPathComponent(batch.id)
     try fm.createDirectory(
       at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

@@ -71,6 +71,10 @@ extension Store {
   }
   func lock(_ row: Row) {
     if !rules.locked.insert(row.id).inserted { rules.locked.remove(row.id) }
+    if afterQuit?.changes.contains(where: { $0.id == row.id }) == true {
+      afterQuit = nil
+      notice = tr("锁定状态已变化，已取消等待重试。", "Lock changed. Queued retry canceled.")
+    }
   }
 }
 struct RuleEditor: View {

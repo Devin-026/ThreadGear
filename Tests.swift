@@ -12,16 +12,19 @@
       try batch.save(folder)
       let upgraded = Batch.historyRoot(in: support)
       precondition(upgraded.path == legacy.path && Batch.history(upgraded).first?.id == batch.id)
-      precondition(!FileManager.default.fileExists(atPath: support.appendingPathComponent("ThreadGear").path))
+      precondition(
+        !FileManager.default.fileExists(atPath: support.appendingPathComponent("ThreadGear").path))
       print("PASS: ThreadGear fresh install and legacy backup discovery")
-      var verified = Change(id: "test", before: Values("m", "high", "priority"), after: Values("m", "low", "default"))
+      var verified = Change(
+        id: "test", before: Values("m", "high", "priority"), after: Values("m", "low", "default"))
       verified.state = "verified"
       var busy = verified
       busy.id = "busy"
       busy.state = "busy"
       let partial = Batch(key: "demo", changes: [verified, busy])
-      precondition(partial.verifiedUndo.count == 1 && partial.verifiedUndo.first?.before == verified.after &&
-        partial.verifiedUndo.first?.after == verified.before)
+      precondition(
+        partial.verifiedUndo.count == 1 && partial.verifiedUndo.first?.before == verified.after
+          && partial.verifiedUndo.first?.after == verified.before)
       var syncAfterUndo = SyncState()
       syncAfterUndo.last = "demo"
       syncAfterUndo.completed(partial, retryBusy: false)
@@ -84,6 +87,24 @@
       precondition(Allowance.parse([:]).isEmpty)
       print("PASS: rate limit parsing and invalid windows")
       print("PASS: filters, dates and preview")
+      var change = Change(
+        id: plus.id, before: Values("m", "low", "default"), after: Values("m", "low", "priority"))
+      change.state = "verified"
+      precondition(change.check(Values("upgraded", "high", "priority")) == .matches)
+      precondition(change.check(nil) == .review && change.check(change.before) == .replaced)
+      change.state = "busy"
+      precondition(change.check(Values("m", "high", "default")) == .conflict)
+      precondition(change.check(change.after) == .matches && change.check(change.before) == .busy)
+      let logged = Batch(key: "one", changes: [change])
+      let sample = Scan(items: [plus], models: [m])
+      for key in ["other", ""] {
+        precondition(
+          BatchReview(logged, scan: sample, key: key, locked: [], latest: [plus.id: logged.id])
+            .retry.isEmpty)
+      }
+      precondition(
+        BatchReview(logged, scan: sample, key: "one", locked: [], latest: [:]).retry.isEmpty)
+      print("PASS: field-level comparison, account separation and stale retry guards")
       if CommandLine.arguments.contains("--integration") {
         do { try integration() } catch {
           print(error.localizedDescription)

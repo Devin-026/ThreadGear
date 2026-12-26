@@ -36,7 +36,7 @@ final class Service {
       _ = try call(
         "initialize",
         [
-          "clientInfo": ["name": "threadgear", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"],
+          "clientInfo": ["name": "threadgear", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"],
           "capabilities": ["experimentalApi": true],
         ])
       try send(["method": "initialized"])
@@ -114,8 +114,10 @@ final class Service {
     if id == defaultID { return try defaults().0 }
     let r = try call("thread/resume", ["threadId": id, "excludeTurns": true])
     guard let t = r["thread"] as? Object, t["id"] as? String == id,
-      (t["status"] as? Object)?["type"] as? String == "idle", let v = Values(r)
-    else { throw Failure("Thread status or settings unknown") }
+      let status = (t["status"] as? Object)?["type"] as? String
+    else { throw Failure("Thread status unknown") }
+    if status == "active" { throw Failure("Busy") }
+    guard status == "idle", let v = Values(r) else { throw Failure("Thread settings unknown") }
     return v
   }
   func capabilities() throws -> [Model] {
