@@ -9,16 +9,42 @@ permissions:
   contents: read
 
 jobs:
+  mac:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'v1.4.1'
+    runs-on: macos-latest
+    timeout-minutes: 8
+    env:
+      VERSION: '1.4.1'
+      MAC_SHA256: 'c6c7b2908d7af0099618871d95df199b61f0fed7d0e88384361e821bf60b1e47'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the public DMG, signature and deployment target
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="ThreadGear-$VERSION-arm64.dmg"
+          curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$file" -o "$file"
+          echo "$MAC_SHA256  $file" | shasum -a 256 -c -
+          mount=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$file"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/ThreadGear.app"
+          codesign --verify --strict --deep "$app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+          lipo "$app/Contents/MacOS/ThreadGear" -verify_arch arm64
+          bash check-macos.sh "$app"
+
   downloads:
-    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'v1.4.0'
+    if: github.event_name == 'workflow_dispatch' || github.event.release.tag_name == 'v1.4.1'
     runs-on: windows-latest
     timeout-minutes: 8
     env:
       VERSION: '1.4.0'
-      MAC_SHA256: '393239c79693477e95e3500dfcdc937c07d9147eabe41beb26f42f6990656c91'
       WINDOWS_SHA256: 'd888ce959d144c5dff3cf32be49bbd7bb1b5bdaa0cb1c5d0ab9f26a7e7a5f3c4'
     steps:
-      - name: Download public assets and match both pinned checksums
+      - name: Verify the unchanged Windows 1.4.0 download
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -30,7 +56,6 @@ jobs:
             if ($actual -ne $sha) { throw "Checksum mismatch for $name" }
             Write-Output "PASS $name $actual"
           }
-          Confirm-ReleaseAsset 'arm64.dmg' $env:MAC_SHA256
           Confirm-ReleaseAsset 'windows-x64.exe' $env:WINDOWS_SHA256
       - name: Start the downloaded EXE and test both languages using synthetic conversations
         shell: pwsh
