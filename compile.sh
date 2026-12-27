@@ -14,7 +14,8 @@ if [ ! -e "$z/lib/libzstd.a" ]; then
   tar -C "$cache" -xzf "$cache/zstd.tar.gz"
   make -s -C "$z/lib" -j4 libzstd.a ZSTD_LEGACY_SUPPORT=0
 fi
-xcrun clang -O2 -Wall -I"$z/lib" -c Reader.c -o "$cache/Reader.o"
+target="$(uname -m)-apple-macosx${MACOSX_DEPLOYMENT_TARGET}"
+xcrun clang -target "$target" -O2 -Wall -I"$z/lib" -c Reader.c -o "$cache/Reader.o"
 compile_manager(){
-  xcrun swiftc -parse-as-library -import-objc-header Reader.h "$cache/Reader.o" "$z/lib/libzstd.a" App.swift Review.swift Rules.swift Database.swift DailyBackup.swift Service.swift Engine.swift Actions.swift Sync.swift Menu.swift Native.swift Preferences.swift Tour.swift "$@"
+  xcrun swiftc -target "$target" -parse-as-library -import-objc-header Reader.h "$cache/Reader.o" "$z/lib/libzstd.a" App.swift Review.swift Rules.swift Database.swift DailyBackup.swift Service.swift Engine.swift Actions.swift Sync.swift Menu.swift Native.swift Preferences.swift Tour.swift "$@"
 }

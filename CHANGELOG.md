@@ -1,5 +1,10 @@
 # ThreadGear changes
 
+## 1.4.1 (macOS)
+
+- Fix a launch failure on Apple silicon Macs where the 1.4.0 executable required macOS 27.2 despite advertising macOS 14.0. Explicitly target macOS 14.0 and check the linked binary before signing.
+- Windows remains on 1.4.0.
+
 ## 1.4.0
 
 - Show what was written at apply time alongside the latest local settings. Tell later overrides apart from busy threads and unverified results. Compare only the fields that the batch changed.

@@ -31,9 +31,9 @@ Codex 的旧对话可以各自保留模型、推理强度和速度。改了新�
 
 ### 1. 下载并打开
 
-[下载 Mac 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-arm64.dmg) · [下载 Windows 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-windows-x64.exe) · [全部版本](https://github.com/Devin-026/ThreadGear/releases) · [更新记录](CHANGELOG.md)
+[下载 Mac 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.1/ThreadGear-1.4.1-arm64.dmg) · [下载 Windows 版](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-windows-x64.exe) · [全部版本](https://github.com/Devin-026/ThreadGear/releases) · [更新记录](CHANGELOG.md)
 
-| ThreadGear 1.4.0 | 首次打开 |
+| Mac 1.4.1 · Windows 1.4.0 | 首次打开 |
 | --- | --- |
 | **macOS 14 及以上 · Apple 芯片** | 打开 DMG，把 **ThreadGear** 拖到「应用程序」，按 ⌘ + 空格搜索 ThreadGear 并启动。点击屏幕顶部菜单栏的轨道图标，选「打开 ThreadGear」。程序没有常驻 Dock 图标。 |
 | **Windows 11 x64 · 预览版** | 下载便携版 EXE 后直接运行，内含 .NET 10。扫描和预览无需安装 Codex CLI。目前只读取本机 Windows 数据，暂不支持 WSL 和远程会话。 |
@@ -155,7 +155,7 @@ Mac 版采用本地签名，尚未经过 Apple 公证。Windows 版尚未签名�
 
 - 归档对话、子线程和后台记录仅供查看。速度未知、模型或强度不兼容、已锁定或配置发生冲突时，可能无法修改。遇到占用请等任务完成后刷新。ThreadGear 不会强制退出 Codex。已经打开的对话可能要重新打开才能看到新设置。
 - 写入需要匹配的 ChatGPT 登录账号、迁移版本为 64 的数据库，以及兼容的 Codex 实验性 `app-server` 接口。ThreadGear 会重新启动独立的服务进程回读配置。失败时会尝试在安全条件下撤销已写入的改动。一个批次可能只有部分成功，操作中断后请核对「操作记录」。
-- Mac 版测试环境为 macOS 27.2.1 和 ChatGPT for Mac 内置的 CLI `0.180.0-alpha.5.1`。Windows 版已用模拟数据测试打包后的程序，.NET 引擎也在 Mac 的临时目录中对接过 CLI。尚未用真实 Windows Desktop 账号验证换号和写入。
+- 1.4.1 安装包已在 macOS 15.7.7 上验证启动，最低系统版本为 14.0，尚未在 macOS 14 上实测。此前 Mac 版测试环境为 macOS 27.2.1 和 ChatGPT for Mac 内置的 CLI `0.180.0-alpha.5.1`。Windows 版已用模拟数据测试打包后的程序，.NET 引擎也在 Mac 的临时目录中对接过 CLI。尚未用真实 Windows Desktop 账号验证换号和写入。
 
 </details>
 

@@ -33,9 +33,9 @@ Existing Codex threads can keep their own model, reasoning effort and speed. Cha
 
 ### 1. Download and open the app
 
-[Download for Mac](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-arm64.dmg) · [Download for Windows](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-windows-x64.exe) · [All releases](https://github.com/Devin-026/ThreadGear/releases) · [Changelog](CHANGELOG.md)
+[Download for Mac](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.1/ThreadGear-1.4.1-arm64.dmg) · [Download for Windows](https://github.com/Devin-026/ThreadGear/releases/download/v1.4.0/ThreadGear-1.4.0-windows-x64.exe) · [All releases](https://github.com/Devin-026/ThreadGear/releases) · [Changelog](CHANGELOG.md)
 
-| ThreadGear 1.4.0 | First launch |
+| Mac 1.4.1 · Windows 1.4.0 | First launch |
 | --- | --- |
 | **macOS 14+ · Apple silicon** | Open the DMG, drag **ThreadGear** to **Applications** and launch it from Spotlight. Click the orbit icon in the menu bar and choose **Open ThreadGear**. The app has no permanent Dock icon. |
 | **Windows 11 x64 · Preview** | Run the portable EXE. It includes .NET 10. You can scan and preview without the Codex CLI. This build reads local Windows data only. WSL and remote sessions are outside the preview. |
@@ -157,7 +157,7 @@ Quit the old utility before opening ThreadGear. You can leave Codex running. Kee
 
 - Archived threads, child threads and background records are view-only. Missing speed data, unsupported models or effort levels, locks and conflicting edits can prevent changes. If Codex is busy, let it finish and refresh. ThreadGear never force-quits Desktop. An open session may still show its old settings until reopened.
 - Writes require a matching ChatGPT login, database migration 64 and a compatible experimental Codex `app-server`. ThreadGear checks the result with a fresh service process. If a batch fails, it attempts to reverse changes where safe. A batch can partially succeed. Check **History** after any interruption.
-- Mac testing used macOS 27.2.1 and CLI `0.180.0-alpha.5.1` bundled with ChatGPT for Mac. Windows tests used synthetic data and the packaged app. The .NET engine was also tested against a CLI in a temporary home on macOS. Live Windows Desktop writes and real account switching on Windows remain unverified.
+- The 1.4.1 DMG launched successfully on macOS 15.7.7. Its deployment target is 14.0, which has not been tested on a Mac running 14. Earlier Mac testing used macOS 27.2.1 and CLI `0.180.0-alpha.5.1` bundled with ChatGPT for Mac. Windows tests used synthetic data and the packaged app. The .NET engine was also tested against a CLI in a temporary home on macOS. Live Windows Desktop writes and real account switching on Windows remain unverified.
 
 </details>
 

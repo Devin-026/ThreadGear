@@ -36,7 +36,7 @@ final class Service {
       _ = try call(
         "initialize",
         [
-          "clientInfo": ["name": "threadgear", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"],
+          "clientInfo": ["name": "threadgear", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.1"],
           "capabilities": ["experimentalApi": true],
         ])
       try send(["method": "initialized"])
